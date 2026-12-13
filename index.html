@@ -262,6 +262,31 @@
   .num-hero{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
   .num-hero .num-v{font-size:56px}
   .num-karmic{font-size:13px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);color:var(--vermilion)}
+  .num-detail{border-top:1px solid var(--line-soft);padding:14px 0}
+  .num-detail:first-of-type{border-top:none}
+  .num-detail summary{display:flex;gap:16px;align-items:center;cursor:pointer;list-style:none}
+  .num-detail summary::-webkit-details-marker{display:none}
+  .num-detail summary::after{content:'+';margin-left:auto;font-size:20px;color:var(--gold)}
+  .num-detail[open] summary::after{content:'−'}
+  .num-detail summary .num-v{font-size:40px;min-width:56px}
+  .num-sum{font-size:15px}
+  .num-sum .num-k{margin-bottom:2px}
+  .num-profile{margin:12px 0 0 72px}
+  .num-about{font-size:14px;color:var(--ink-soft);margin-bottom:10px;font-style:italic}
+  .num-row{display:grid;grid-template-columns:130px 1fr;gap:12px;font-size:15px;margin-top:8px}
+  .num-tag{font-family:'Spline Sans Mono',monospace;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--gold);padding-top:3px}
+  .num-list{margin:6px 0 0 18px;font-size:14px}
+  .num-list li{margin-top:4px}
+  .ym{margin-top:10px}
+  .ym-row{display:grid;grid-template-columns:140px 36px 1fr;gap:10px;padding:8px 6px;border-top:1px solid var(--line-soft);font-size:14px}
+  .ym-now{background:var(--parchment-deep);border-radius:3px}
+  .ym-m{font-family:'Spline Sans Mono',monospace;font-size:12px;color:var(--ink-soft);padding-top:2px}
+  .ym-n{font-family:'Fraunces',serif;font-size:20px;color:var(--gold);line-height:1}
+  .cmp-title{font-family:'Fraunces',serif;font-size:26px;margin:6px 0 10px}
+  .cmp-agree .cmp-title{color:#4d7a3a}
+  .cmp-partly .cmp-title{color:var(--gold)}
+  .cmp-differ .cmp-title{color:var(--vermilion)}
+  @media(max-width:760px){.num-profile{margin-left:0}.num-row{grid-template-columns:1fr;gap:2px}.ym-row{grid-template-columns:1fr 30px;}.ym-t{grid-column:1/-1}}
   .num-note{font-size:13px;color:var(--ink-soft);margin-top:16px}
   .btn-alt{background:none;border:1px solid var(--gold);color:var(--ink);padding:12px 20px;border-radius:3px;cursor:pointer;font-family:inherit;font-size:14px}
   @media(max-width:760px){.num-hero .num-v{font-size:44px}}
@@ -543,10 +568,10 @@ document.getElementById('castBtn').addEventListener('click',async()=>{
 
 
 // ---------- Tabs: Astrology | Numerology (| Compare, hidden until validated) ----------
-const SHOW_COMPARE=false;
+const SHOW_COMPARE=true;
 let numLoaded=false;
 function shell(hasAstro){
-  numLoaded=false;
+  numLoaded=false; cmpLoaded=false;
   document.getElementById('result').innerHTML=`
     <div class="tabs">
       <button class="tab-btn" data-tab="astro" ${hasAstro?'':'disabled title="Add birth time and place for the astrology reading"'}>Astrology</button>
@@ -574,6 +599,20 @@ function numCard(label,o){
   return `<div class="num-card"><span class="num-k">${label}</span><div class="num-v">${o.number}</div>${o.text?`<div class="num-t">${after(o.text)}</div>`:''}${o.karmic_text?`<div class="num-karmic">${o.karmic_text}</div>`:''}</div>`;
 }
 function fmtDate(s){const [y,m,d]=s.split('-');return `${+d} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m-1]} ${y}`;}
+function profileBlock(o){
+  if(!o||!o.profile) return '';
+  const p=o.profile;
+  return `<div class="num-profile">${o.about?`<p class="num-about">${o.about}</p>`:''}
+    <div class="num-row"><span class="num-tag">Strengths</span><span>${p.strengths}</span></div>
+    <div class="num-row"><span class="num-tag">Watch out</span><span>${p.watch}</span></div>
+    <div class="num-row"><span class="num-tag">Work &amp; money</span><span>${p.work}</span></div>
+    <div class="num-row"><span class="num-tag">Love &amp; people</span><span>${p.love}</span></div></div>`;
+}
+function numDetail(label,o,open){
+  if(!o) return '';
+  return `<details class="num-detail" ${open?'open':''}><summary><span class="num-v">${o.number}</span><span class="num-sum"><span class="num-k">${label}</span>${after(o.text)}</span></summary>
+    ${profileBlock(o)}${o.karmic_text?`<div class="num-karmic">${o.karmic_text}</div>`:''}</details>`;
+}
 async function loadNumerology(){
   const p=document.getElementById('panel-num');
   p.innerHTML='<div class="loading"><div class="spinner"></div>Adding up your numbers…</div>';
@@ -581,45 +620,86 @@ async function loadNumerology(){
     const r=await fetch('/api/numerology',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({year:birth.year,month:birth.month,day:birth.day,name:birth.name||'',birth_name:birth.birth_name||''})});
     const d=await r.json(); if(d.error) throw new Error(d.error);
-    const c=d.core, lp=c.life_path;
-    const nameCards=c.expression?numCard('Expression · talents',c.expression)+numCard('Soul Urge · deep wants',c.soul_urge)+numCard('Personality · how others see you',c.personality):'';
+    const c=d.core, y=d.year;
+    const thisMonth=new Date().toLocaleString('en-GB',{month:'long',year:'numeric'});
     const indian=[c.mulank,c.bhagyank].map((o,i)=>o?`<div class="num-card"><span class="num-k">${i?'Bhagyank · destiny':'Mulank · root'}</span><div class="num-v">${o.number}</div><div class="num-t">${o.planet}: ${o.text.replace(/^[^:]*:\s*/,'')}</div></div>`:'').join('')+
       (c.namank?`<div class="num-card"><span class="num-k">Namank · name (Chaldean)</span><div class="num-v">${c.namank.number}</div><div class="num-t">Ruled by ${c.namank.planet}.</div></div>`:'');
-    const bn=c.birth_name?`<p class="num-note">Your birth name gives Expression ${c.birth_name.expression}, Soul Urge ${c.birth_name.soul_urge} and Personality ${c.birth_name.personality}. Compare them with the cards above and keep the set that sounds more like you.</p>`:'';
+    const bn=c.birth_name?`<p class="num-note">Your birth name gives Expression ${c.birth_name.expression}, Soul Urge ${c.birth_name.soul_urge} and Personality ${c.birth_name.personality}. Compare them with the numbers above and keep the set that sounds more like you.</p>`:'';
+    const months=y.months.map(m=>`<div class="ym-row ${m.month===thisMonth?'ym-now':''}"><span class="ym-m">${m.month}</span><span class="ym-n">${m.number}</span><span class="ym-t">${m.text}</span></div>`).join('');
     p.innerHTML=`
       <div class="chart-card">
         <div class="daily-label">Your core numbers</div>
-        <div class="num-hero"><div class="num-v">${lp.number}</div><div class="num-t" style="font-size:18px">Life Path: ${lp.text.replace(/^[^:]*:\s*/,'')}</div></div>
-        ${lp.karmic_text?`<div class="num-karmic">${lp.karmic_text}</div>`:''}
-        <div class="num-grid">${nameCards}${numCard('Birthday',c.birthday)}</div>
+        ${numDetail('Life Path · your road',c.life_path,true)}
+        ${numDetail('Expression · your talents',c.expression,false)}
+        ${numDetail('Soul Urge · what you want deep down',c.soul_urge,false)}
+        ${numDetail('Personality · how others see you',c.personality,false)}
         ${c.expression?'':'<p class="num-note">Add your name in the form to unlock Expression, Soul Urge and Personality.</p>'}
+        <div class="num-grid">${numCard('Birthday',c.birthday)}</div>
         ${bn}
-        <div class="daily-label" style="margin-top:26px">Indian numerology (Ank Jyotish)</div>
-        <div class="num-grid">${indian}</div>
+      </div>
+      ${d.combinations&&d.combinations.length?`<div class="chart-card"><div class="daily-label">How your numbers work together</div>
+        ${d.combinations.map(x=>`<p class="daily-text" style="margin-top:12px">${x}</p>`).join('')}</div>`:''}
+      <div class="chart-card">
+        <div class="daily-label">Your personal year · ${fmtDate(y.from)} to ${fmtDate(y.to)}</div>
+        <div class="num-hero"><div class="num-v">${y.number}</div><div class="num-t" style="font-size:18px">${y.text}</div></div>
+        <p class="daily-text" style="margin-top:14px">${y.detail.focus}</p>
+        <div class="num-grid">
+          <div class="num-card"><span class="num-k">Do</span><ul class="num-list">${y.detail.do.map(x=>`<li>${x}</li>`).join('')}</ul></div>
+          <div class="num-card"><span class="num-k">Avoid</span><ul class="num-list">${y.detail.avoid.map(x=>`<li>${x}</li>`).join('')}</ul></div>
+        </div>
+        <div class="daily-label" style="margin-top:24px">Month by month</div>
+        <div class="ym">${months}</div>
       </div>
       <div class="chart-card">
         <div class="daily-label">Right now</div>
         <div class="num-grid">
-          <div class="num-card"><span class="num-k">Personal year · ${fmtDate(d.year.from)} to ${fmtDate(d.year.to)}</span><div class="num-v">${d.year.number}</div><div class="num-t">${d.year.text}</div></div>
           <div class="num-card"><span class="num-k">Personal month</span><div class="num-v">${d.month.number}</div><div class="num-t">${d.month.text}</div></div>
           <div class="num-card"><span class="num-k">Personal day · today</span><div class="num-v">${d.day.number}</div><div class="num-t">${d.day.text}</div></div>
         </div>
+        <div class="daily-label" style="margin-top:24px">Indian numerology (Ank Jyotish)</div>
+        <div class="num-grid">${indian}</div>
         <p class="num-note">${d.note}</p>
+      </div>
+      <div class="chart-card coming-soon">
+        <div class="cs-badge">Coming soon</div>
+        <h3 class="cs-title">Your life chapters in numbers.</h3>
+        <p class="cs-text">Your pinnacles, challenges and life cycles: the big chapters of your life, when each one starts, and what it asks of you.</p>
+        <button class="btn-cast funnel-btn" id="cyclesBtn">✦ I want my life chapters</button>
       </div>`;
+    document.getElementById('cyclesBtn').addEventListener('click',e=>{
+      if(window.gtag){gtag('event','numerology_cycles_interest',{event_category:'engagement',event_label:'coming_soon_click'});}
+      e.target.textContent="Noted! You'll be first in line ✨"; e.target.disabled=true;});
     numLoaded=true;
   }catch(e){p.innerHTML='<div class="chart-card"><div class="reading"><h4>Could not load your numbers</h4><p>Please try again in a moment.</p></div></div>';}
 }
+let cmpLoaded=false;
+function cmpCard(k,o,extra){
+  const s=o.summary;
+  return `<div class="chart-card cmp-card cmp-${o.verdict}">
+    <div class="daily-label">${k}</div>
+    <h3 class="cmp-title">${s.title}</h3>
+    <p class="daily-text">${s.both}</p>
+    ${s.astro_adds?`<div class="num-row"><span class="num-tag">Astrology</span><span>${s.astro_adds}</span></div>`:''}
+    ${s.num_adds?`<div class="num-row"><span class="num-tag">Numerology ${o.numerology_number}</span><span>${s.num_adds}</span></div>`:''}
+    ${extra||''}</div>`;
+}
 async function loadCompare(){
+  if(cmpLoaded) return;
   const p=document.getElementById('panel-cmp');
   p.innerHTML='<div class="loading"><div class="spinner"></div>Comparing both systems…</div>';
   try{
     const r=await fetch('/api/compare',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(birth)});
     const d=await r.json(); if(d.error) throw new Error(d.error);
-    const label={agree:'Both agree',partly:'Partly agree',differ:'They differ'}[d.verdict];
-    p.innerHTML=`<div class="chart-card"><div class="daily-label">${d.month} · astrology and numerology</div>
-      <h3 style="font-family:Fraunces,serif;margin:8px 0 12px">${label}</h3>
-      <p class="daily-text">Astrology points to ${d.astro_themes.join(', ')}. Numerology (personal month ${d.numerology_number}) points to ${d.numerology_themes.join(', ')}.${d.shared.length?' Common ground: '+d.shared.join(', ')+'.':''}</p></div>`;
-  }catch(e){p.innerHTML='<div class="chart-card"><p>Could not compare right now.</p></div>';}
+    const days=d.month.best_days&&d.month.best_days.length?`<div class="month-days" style="margin-top:14px">
+        <div class="md-col md-good"><span>Astrology's best days</span>${d.month.best_days.map(ordinal).join(', ')}</div>
+        <div class="md-col md-hard"><span>Take care</span>${d.month.hard_days.map(ordinal).join(', ')}</div></div>`:'';
+    p.innerHTML=`
+      <p class="num-note" style="margin:0 0 16px">Astrology and numerology are two different traditions. Where they point the same way, treat that theme as the stronger message; where they differ, each is showing a different side. Neither is a guarantee.</p>
+      ${cmpCard('Today · '+d.day.label,d.day)}
+      ${cmpCard('This month · '+d.month.label,d.month,days)}
+      ${cmpCard('This year · '+fmtDate(d.year.from)+' to '+fmtDate(d.year.to),d.year)}`;
+    cmpLoaded=true;
+  }catch(e){p.innerHTML='<div class="chart-card"><p>Could not compare right now. Please try again.</p></div>';}
 }
 document.getElementById('numBtn').addEventListener('click',async()=>{
   const dob=document.getElementById('dob').value;

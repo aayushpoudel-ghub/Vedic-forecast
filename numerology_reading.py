@@ -11,6 +11,7 @@ Plain language, same voice as daily.py. No jargon outside the 'detail' fields.
 import unicodedata
 from datetime import date, timedelta
 import numerology as n
+import numerology_texts as tx
 
 
 def clean_name(name):
@@ -101,7 +102,8 @@ def core(born, name, birth_name=None):
     total, lp = n.life_path(born)
     out = {'life_path': {'number': lp, 'total': total, 'karmic': n.karmic(total),
                          'karmic_text': _karmic_text(n.karmic(total)),
-                         'text': f"Life Path {lp}: {ESSENCE.get(lp, ESSENCE[_root(lp)])}."}}
+                         'text': f"Life Path {lp}: {ESSENCE.get(lp, ESSENCE[_root(lp)])}.",
+                         'about': tx.POSITION['life_path'], 'profile': tx.PROFILE.get(lp, tx.PROFILE[_root(lp)])}}
     if name and name.strip():
         nn = n.name_numbers(name)
         for key, label in [('expression', 'Expression (talents and work style)'),
@@ -111,7 +113,8 @@ def core(born, name, birth_name=None):
             if tot == 0:  # e.g. a name with no vowels has no Soul Urge
                 continue
             out[key] = {'number': num, 'total': tot, 'karmic': kar, 'karmic_text': _karmic_text(kar),
-                        'text': f"{label} {num}: {ESSENCE.get(num, ESSENCE[_root(num)])}."}
+                        'text': f"{label} {num}: {ESSENCE.get(num, ESSENCE[_root(num)])}.",
+                        'about': tx.POSITION[key], 'profile': tx.PROFILE.get(num, tx.PROFILE[_root(num)])}
         chald = sum(n.CHALD.get(c, 0) for c in name.upper() if c.isalpha())
         out['namank'] = {'number': _root(chald), 'total': chald, 'planet': n.ANK_PLANET[_root(chald)]}
     if birth_name and birth_name.strip():
@@ -130,12 +133,68 @@ def core(born, name, birth_name=None):
     return out
 
 
+# groups used for the combination notes
+INDEPENDENT = {1, 5, 8}
+RELATIONAL = {2, 6, 9, 11, 33}
+STRUCTURE = {4, 8, 22}
+FREEDOM = {3, 5}
+INWARD = {7, 11}
+OUTWARD = {1, 3, 5}
+TENSIONS = [
+    (INDEPENDENT, RELATIONAL, "doing your own thing", "being there for others",
+     "You'll do best when you lead something of your own that also helps people, instead of choosing one side."),
+    (STRUCTURE, FREEDOM, "structure and security", "freedom and variety",
+     "Build a stable base that leaves room for change: a steady role with new projects inside it suits you."),
+    (INWARD, OUTWARD, "quiet depth", "being out in the world",
+     "Plan for both: time alone to think, and time out with people to put those ideas to use."),
+]
+PAIRS = [('life_path', 'soul_urge'), ('life_path', 'expression'), ('soul_urge', 'personality')]
+LABEL = {'life_path': 'Life Path', 'expression': 'Expression', 'soul_urge': 'Soul Urge',
+         'personality': 'Personality', 'birthday': 'Birthday'}
+
+
+def combinations(c):
+    """Plain-language notes on how the core numbers work together (one note per kind of tension)."""
+    notes = []
+    found = {}
+    for a, b in PAIRS:
+        if a not in c or b not in c:
+            continue
+        x, y = c[a]['number'], c[b]['number']
+        if _root(x) == _root(y):
+            notes.append(f"Your {LABEL[a]} ({x}) and {LABEL[b]} ({y}) share the same energy, so what you want and how you live point the same way. Less inner tug-of-war.")
+            continue
+        for i, (g1, g2, *_rest) in enumerate(TENSIONS):
+            if (x in g1 and y in g2) or (x in g2 and y in g1):
+                found.setdefault(i, []).append((a, x, b, y))
+                break
+    for i, pairs in found.items():
+        g1, g2, w1, w2, advice = TENSIONS[i]
+        side1 = sorted({f"{LABEL[k]} {v}" for a, x, b, y in pairs for k, v in ((a, x), (b, y)) if v in g1})
+        side2 = sorted({f"{LABEL[k]} {v}" for a, x, b, y in pairs for k, v in ((a, x), (b, y)) if v in g2})
+        notes.append(f"A pull between {w1} ({', '.join(side1)}) and {w2} ({', '.join(side2)}). {advice}")
+    roots = [_root(c[k]['number']) for k in LABEL if k in c]
+    for r in sorted(set(roots)):
+        if roots.count(r) >= 3:
+            st = tx.PROFILE[r]['strengths']
+            notes.append(f"The number {r} shows up {roots.count(r)} times in your core numbers, so its qualities are turned up loud. {st}")
+    masters = sorted({c[k]['number'] for k in LABEL if k in c and c[k]['number'] in (11, 22, 33)})
+    if masters:
+        notes.append(f"You carry master number{'s' if len(masters) > 1 else ''} {', '.join(map(str, masters))}: more potential and more pressure. Many people only feel at home with it from their thirties on.")
+    return notes
+
+
 def _bday(y, born):
-    """The birthday in year y; 29 February falls back to 28 February in non-leap years."""
+    """The birthday in year y. For 29 February in a non-leap year this is 1 March, matching
+    numerology.personal_year, which only moves to the new year once 29 February has passed."""
     try:
         return date(y, born.month, born.day)
     except ValueError:
-        return date(y, 2, 28)
+        return date(y, 3, 1)
+
+
+MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
+               'September', 'October', 'November', 'December']
 
 
 def year_reading(born, on):
@@ -143,8 +202,18 @@ def year_reading(born, on):
     start = _bday(y, born)
     end = _bday(y + 1, born)
     note = " It carries a karmic number, so expect lessons to repeat until learned." if kar else ""
+    months = []
+    m, yy = start.month, start.year
+    for _ in range(12):
+        mid = max(date(yy, m, 15), start)
+        pm = n.personal_month(born, mid) if mid < end else n.personal_month(born, end - timedelta(days=1))
+        months.append({'month': f"{MONTH_NAMES[m - 1]} {yy}", 'number': pm, 'text': MONTH[pm]})
+        m += 1
+        if m == 13:
+            m, yy = 1, yy + 1
     return {'number': py, 'from': start.isoformat(), 'to': (end - timedelta(days=1)).isoformat(), 'karmic': kar,
-            'themes': THEMES[py], 'tone': TONE[py], 'text': YEAR[py] + note}
+            'themes': THEMES[py], 'tone': TONE[py], 'text': YEAR[py] + note,
+            'detail': tx.YEAR_DETAIL[py], 'months': months}
 
 
 def month_reading(born, on):
@@ -159,7 +228,8 @@ def day_reading(born, on):
 
 def reading(born, name, on=None, birth_name=None):
     on = on or date.today()
-    return {'core': core(born, name, birth_name), 'year': year_reading(born, on),
+    c = core(born, name, birth_name)
+    return {'core': c, 'combinations': combinations(c), 'year': year_reading(born, on),
             'month': month_reading(born, on), 'day': day_reading(born, on),
             'note': "Personal years here start on your birthday, not on 1 January."}
 
@@ -186,9 +256,18 @@ def _selftest():
     assert core(date(1985, 9, 22), 'SOFIA ROSSI')['birthday']['number'] == 22
     assert core(date(1995, 12, 6), '')['birthday']['number'] == 6
     assert 'expression' in core(date(1990, 3, 11), 'X Y') and core(date(1990, 3, 11), 'Brynn')['soul_urge']['number'] == 7
-    assert year_reading(date(2000, 2, 29), date(2027, 3, 10))['from'] == '2027-02-28'
+    assert year_reading(date(2000, 2, 29), date(2027, 3, 10))['from'] == '2027-03-01'
+    lm = year_reading(date(2000, 2, 29), date(2026, 12, 13))['months']
+    assert lm[0]['month'] == 'March 2026' and lm[0]['number'] == 8 and lm[-1]['number'] == 7
     assert clean_name("Zoé O'Brien-Smith") == 'ZOE OBRIEN SMITH'
     assert core(date(1990, 3, 3), 'Zoé Dupont')['expression']['number'] == core(date(1990, 3, 3), 'ZOE DUPONT')['expression']['number']
+    r = reading(b, 'AAYUSH POUDEL', date(2026, 12, 13))
+    assert len(r['year']['months']) == 12 and r['year']['months'][0]['month'] == 'December 2026' and r['year']['months'][0]['number'] == 4
+    assert r['year']['months'][-1]['month'] == 'November 2027' and r['year']['months'][-1]['number'] == 3
+    assert r['core']['life_path']['profile'] is tx.PROFILE[33] and r['year']['detail'] is tx.YEAR_DETAIL[1]
+    assert any('master number' in x for x in r['combinations'])
+    for k in list(range(1, 10)) + [11, 22, 33]:
+        assert set(tx.PROFILE[k]) == {'strengths', 'watch', 'work', 'love'}
     for k in range(1, 10):
         assert k in YEAR and k in MONTH and k in DAY and k in THEMES
     return 'numerology_reading checks passed'

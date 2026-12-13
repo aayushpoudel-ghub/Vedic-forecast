@@ -124,8 +124,7 @@ def numerology_api():
 
 @app.route('/api/compare', methods=['POST'])
 def compare_api():
-    """Astrology against numerology for this month. Built and tested; hidden in the page
-    (SHOW_COMPARE in index.html) until the monthly checks against real events hold up."""
+    """Astrology against numerology for today, this month and this personal year."""
     d = request.get_json()
     try:
         import compare as cmp
@@ -136,11 +135,19 @@ def compare_api():
             float(d['lat']), float(d['lon']))
         born = date(int(d['year']), int(d['month']), int(d['day']))
         today = date.today()
-        r = cmp.compare_month(chart, born, today.year, today.month)
-        return jsonify({'month': r['month'], 'verdict': r['verdict'], 'shared': r['shared'],
-                        'astro_themes': r['astro']['themes'], 'astro_tone': r['astro']['tone'],
-                        'numerology_number': r['numerology']['number'],
-                        'numerology_themes': r['numerology']['themes'], 'numerology_tone': r['numerology']['tone']})
+        day = cmp.compare_day(chart, born, today)
+        month = cmp.compare_month(chart, born, today.year, today.month)
+        year = cmp.compare_year(chart, born, today)
+        def pack(r, label):
+            return {'label': label, 'verdict': r['verdict'], 'summary': r['summary'],
+                    'numerology_number': r['numerology']['number']}
+        out = {'day': pack(day, today.strftime('%d %B %Y').lstrip('0')),
+               'month': pack(month, today.strftime('%B %Y')),
+               'year': pack(year, f"Your year {year['from']} to {year['to']}")}
+        out['month']['best_days'] = month['astro']['best_days']
+        out['month']['hard_days'] = month['astro']['hard_days']
+        out['year']['from'], out['year']['to'] = year['from'], year['to']
+        return jsonify(out)
     except Exception as e:
         return jsonify({'error': str(e)}), 400
 

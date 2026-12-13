@@ -71,7 +71,7 @@ def _ingresses(start, end):
     out = []
     bodies = [(k, v, False) for k, v in SLOW.items()] + [('Ketu', swe.MEAN_NODE, True)]
     for name, pid, flip in bodies:
-        prev = _sign(pid, start, flip); d = start
+        d = start - timedelta(days=1); prev = _sign(pid, d, flip)
         while d < end:
             d += timedelta(days=1)
             s = _sign(pid, d, flip)
@@ -120,13 +120,19 @@ def astro_period(chart, start, end, sample_days=None):
         drivers.append(f"{name} enters house {h} on {when.isoformat()}")
     av = daily._chart_av(chart)
     tot_o = tot_m = tot_w = 0
-    for d in days:
+    scored = days if len(days) <= 62 else days[::5]   # a year is sampled every fifth day
+    per_day = []
+    for d in scored:
         dt = datetime(d.year, d.month, d.day)
         m_, a_, p_ = daily._levels(chart, dt, md)
         r = daily.compute_day(moon, m_, dt, a_, asc_lon, p_, av)
         tot_o += r['overall']; tot_m += r['money']; tot_w += r['work']
-    overall = tot_o / len(days); money = 3 + tot_m / len(days) * daily.MONEY_SPREAD
-    work = tot_w / len(days)
+        per_day.append((r['overall'], d))
+    overall = tot_o / len(scored); money = 3 + tot_m / len(scored) * daily.MONEY_SPREAD
+    work = tot_w / len(scored)
+    ranked = sorted(per_day, key=lambda x: -x[0])
+    best = sorted(d.day for _, d in ranked[:3]) if len(days) <= 62 else []
+    hard = sorted(d.day for _, d in ranked[-3:]) if len(days) <= 62 else []
     # the engine's own area scores: a clearly strong work or money period adds that theme
     if work > 0.3:
         acc['work'] += 1.0; drivers.append('engine work score high')
@@ -134,7 +140,8 @@ def astro_period(chart, start, end, sample_days=None):
         acc['money'] += 1.0; drivers.append('engine money index high')
     top = [t for t, _ in acc.most_common(3)]
     return {'themes': top, 'weights': dict(acc), 'tone': _tone_from_scores(overall, money),
-            'overall': round(overall, 3), 'money_index': round(money, 2), 'work': round(work, 3), 'drivers': drivers}
+            'overall': round(overall, 3), 'money_index': round(money, 2), 'work': round(work, 3), 'drivers': drivers,
+            'best_days': best, 'hard_days': hard}
 
 
 def verdict(astro, num_themes, num_tone, year_themes=()):
@@ -164,6 +171,42 @@ this version (weighted shares, month read inside its year): 9 of 14 exact, 14 wi
 The thresholds were chosen on the same 14 months, so the second score is optimistic."""
 
 
+THEME_WORDS = {'start': 'new beginnings', 'waiting': 'patience', 'partnership': 'partnerships',
+               'communication': 'communication', 'work': 'work', 'change': 'change',
+               'home': 'home life', 'learning': 'learning', 'inward': 'reflection',
+               'money': 'money', 'ending': 'endings'}
+TONE_WORDS = {1: 'an upbeat', 0: 'a mixed', -1: 'a demanding'}
+VERDICT_WORDS = {'agree': 'Both agree', 'partly': 'Partly agree', 'differ': 'They differ'}
+
+
+def _words(themes):
+    w = [THEME_WORDS[t] for t in themes]
+    return w[0] if len(w) == 1 else ', '.join(w[:-1]) + ' and ' + w[-1]
+
+
+def summary(astro_themes, astro_tone, num_themes, num_tone, verdict_, shared, period):
+    """Three short lines: what both say, and what each system points to on its own."""
+    a_only = [t for t in astro_themes if t not in shared]
+    n_only = [t for t in num_themes if t not in shared]
+    same_tone = astro_tone == num_tone
+    if shared:
+        both = f"Both point to {_words(shared)}."
+        if same_tone:
+            both += f" Both see {TONE_WORDS[astro_tone]} {period}."
+        elif astro_tone * num_tone < 0:
+            both += f" The mood differs: astrology sees {TONE_WORDS[astro_tone]} {period}, numerology {TONE_WORDS[num_tone]} one."
+    elif same_tone and astro_tone != 0:
+        both = f"They point to different things, but both see {TONE_WORDS[astro_tone]} {period}."
+    elif astro_tone * num_tone < 0:
+        both = f"They point to different things, and the mood differs too: astrology sees {TONE_WORDS[astro_tone]} {period}, numerology {TONE_WORDS[num_tone]} one."
+    else:
+        both = "They point to different things this time, so each shows a different side."
+    lead = 'Also points to' if shared else 'Points to'
+    return {'title': VERDICT_WORDS[verdict_], 'both': both,
+            'astro_adds': f"{lead} {_words(a_only)}." if a_only else '',
+            'num_adds': f"{lead} {_words(n_only)}." if n_only else ''}
+
+
 def compare_month(chart, born, year, month):
     start = date(year, month, 1)
     end = date(year + (month == 12), month % 12 + 1, 1)
@@ -173,7 +216,9 @@ def compare_month(chart, born, year, month):
     nm = dict(nm, year_number=ny['number'], year_themes=ny['themes'])
     # the month is read inside its personal year: the year's themes count at half weight
     v, shared, m = verdict(a, nm['themes'], nm['tone'], ny['themes'])
-    return {'month': f"{year}-{month:02d}", 'astro': a, 'numerology': nm, 'verdict': v, 'shared': shared, 'match': m}
+    shown = [t for t in shared if t in a['themes'] or t in nm['themes']] or shared
+    return {'month': f"{year}-{month:02d}", 'astro': a, 'numerology': nm, 'verdict': v, 'shared': shared, 'match': m,
+            'summary': summary(a['themes'], a['tone'], nm['themes'], nm['tone'], v, shown, 'month')}
 
 
 def compare_year(chart, born, on):
@@ -181,7 +226,8 @@ def compare_year(chart, born, on):
     start = date.fromisoformat(ny['from']); end = date.fromisoformat(ny['to']) + timedelta(days=1)
     a = astro_period(chart, start, end, sample_days=[start + timedelta(days=k) for k in range(0, 365, 30)])
     v, shared, m = verdict(a, ny['themes'], ny['tone'])
-    return {'match': m, 'from': ny['from'], 'to': ny['to'], 'astro': a, 'numerology': ny, 'verdict': v, 'shared': shared}
+    shown = [t for t in shared if t in a['themes'] or t in ny['themes']] or shared
+    return {'summary': summary(a['themes'], a['tone'], ny['themes'], ny['tone'], v, shown, 'year'), 'match': m, 'from': ny['from'], 'to': ny['to'], 'astro': a, 'numerology': ny, 'verdict': v, 'shared': shared}
 
 
 def compare_day(chart, born, on):
@@ -190,9 +236,15 @@ def compare_day(chart, born, on):
                             chart.get('current_mahadasha', 'Jupiter'), dt, chart)
     moon_t = swe.calc_ut(swe.julday(on.year, on.month, on.day, 12), swe.MOON, F)[0][0]
     h = (int(moon_t // 30) - chart['ascendant']['sign_idx']) % 12 + 1
-    themes = HOUSE_THEMES[h]
+    w = Counter({t: 1.0 for t in HOUSE_THEMES[h]})          # the Moon's house today
+    for key, theme in (('work_stars', 'work'), ('money_stars', 'money'), ('love_stars', 'partnership')):
+        if r[key] >= 4:
+            w[theme] += 1.0                                    # the engine's strongest areas today
+    if r['mood_stars'] <= 2:
+        w['inward'] += 0.7
+    themes = [t for t, _ in w.most_common(3)]
     tone = 1 if r['stars'] >= 4 else -1 if r['stars'] <= 2 else 0
     nd = nr.day_reading(born, on)
-    v, shared, m = verdict({'themes': themes, 'tone': tone}, nd['themes'], nd['tone'])
-    return {'date': on.isoformat(), 'astro': {'themes': themes, 'tone': tone, 'stars': r['stars']},
+    v, shared, m = verdict({'themes': themes, 'weights': dict(w), 'tone': tone}, nd['themes'], nd['tone'])
+    return {'summary': summary(themes, tone, nd['themes'], nd['tone'], v, shared, 'day'), 'date': on.isoformat(), 'astro': {'themes': themes, 'tone': tone, 'stars': r['stars']},
             'numerology': nd, 'verdict': v, 'shared': shared}
