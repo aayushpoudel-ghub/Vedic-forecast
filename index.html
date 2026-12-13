@@ -297,6 +297,24 @@
   .cmp-how{margin-top:18px;padding:16px;border-left:3px solid var(--gold);background:#fffaf0}
   .cmp-how p{margin-top:6px;font-size:16px}
   @media(max-width:760px){.cmp-cols{grid-template-columns:1fr}.cmp-area{grid-template-columns:1fr 80px 80px}.cmp-t{grid-column:1/-1;font-size:13px;color:var(--ink-soft)}.cmp-head span:last-child{display:none}}
+  .mc-wrap{position:relative;margin-top:14px}
+  .mc-svg{width:100%;height:auto;display:block;overflow:visible}
+  .mc-line{fill:none;stroke:#a8772a;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+  .mc-dash{stroke-dasharray:6 5}
+  .mc-dot{fill:#a8772a;stroke:#fbf7ee;stroke-width:2}
+  .mc-dot.future{fill:#fbf7ee;stroke:#a8772a}
+  .mc-ref{stroke:var(--line);stroke-width:1;stroke-dasharray:3 4}
+  .mc-reftxt,.mc-yt,.mc-xt,.mc-zone,.mc-nowtxt{font-family:'Spline Sans Mono',monospace;font-size:11px;fill:var(--ink-soft)}
+  .mc-zone{font-size:10px;letter-spacing:.06em;text-transform:uppercase}
+  .mc-now{stroke:var(--ink-soft);stroke-width:1}
+  .mc-future{fill:var(--parchment-deep);opacity:.45}
+  .mc-cross{stroke:var(--ink-soft);stroke-width:1;stroke-dasharray:2 3}
+  .mc-hit{fill:transparent;cursor:crosshair}
+  .mc-tip{position:absolute;pointer-events:none;background:var(--ink);color:#f3ede2;font-size:13px;padding:7px 10px;border-radius:3px;width:150px;line-height:1.4}
+  .mc-table{margin-top:10px;font-size:13px}
+  .mc-table summary{cursor:pointer;color:var(--ink-soft)}
+  .mc-table table{border-collapse:collapse;margin-top:8px;width:100%}
+  .mc-table td,.mc-table th{text-align:left;padding:4px 8px;border-top:1px solid var(--line-soft)}
   .num-note{font-size:13px;color:var(--ink-soft);margin-top:16px}
   .btn-alt{background:none;border:1px solid var(--gold);color:var(--ink);padding:12px 20px;border-radius:3px;cursor:pointer;font-family:inherit;font-size:14px}
   @media(max-width:760px){.num-hero .num-v{font-size:44px}}
@@ -728,6 +746,56 @@ document.getElementById('numBtn').addEventListener('click',async()=>{
   await loadNumerology();
 });
 
+// ---------- Money trend: six months back, six months ahead ----------
+function moneyCurveCard(m){
+  const small=window.innerWidth<600;
+  const W=small?360:640,H=small?250:270,L=small?28:40,R=small?54:78,T=18,B=38, n=m.length, step=small?3:2;
+  window._mcW=W;
+  const vals=m.map(x=>x.value);
+  const lo=Math.min(2.4,Math.floor((Math.min(...vals)-0.15)*10)/10), hi=Math.max(4.4,Math.ceil((Math.max(...vals)+0.15)*10)/10);
+  const X=i=>L+i*(W-L-R)/(n-1), Y=v=>T+(hi-v)*(H-T-B)/(hi-lo);
+  const nowI=m.findIndex(x=>x.when==='now');
+  const pts=m.map((x,i)=>[X(i),Y(x.value)]);
+  const path=a=>a.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');
+  const past=path(pts.slice(0,nowI+1)), fut=path(pts.slice(nowI));
+  const ref=(v,label)=>`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" class="mc-ref"/><text x="${W-R+6}" y="${Y(v)+4}" class="mc-reftxt">${label}</text>`;
+  const xl=m.map((x,i)=>((i%step===0&&Math.abs(i-nowI)>1)||i===nowI)?`<text x="${X(i)}" y="${H-B+18}" class="mc-xt" text-anchor="middle">${x.label}</text>`:'').join('');
+  const dots=m.map((x,i)=>`<circle cx="${pts[i][0]}" cy="${pts[i][1]}" r="${i===nowI?5:4}" class="mc-dot ${x.when}" data-i="${i}"/>`).join('');
+  const hits=m.map((x,i)=>`<rect x="${X(i)-(W-L-R)/(n-1)/2}" y="${T}" width="${(W-L-R)/(n-1)}" height="${H-T-B}" class="mc-hit" data-i="${i}"/>`).join('');
+  const yt=[3,4].filter(v=>v>lo&&v<hi).map(v=>`<text x="${L-8}" y="${Y(v)+4}" class="mc-yt" text-anchor="end">${v}</text>`).join('');
+  const rows=m.map(x=>`<tr><td>${x.label}</td><td>${x.value.toFixed(2)}</td><td>${x.band}</td><td>${x.when==='past'?'past':x.when==='now'?'this month':'ahead'}</td></tr>`).join('');
+  return `<div class="chart-card" style="margin-top:18px">
+    <div class="daily-label">Your money trend · six months back, six months ahead</div>
+    <p class="daily-text" style="margin-top:10px">Check the left half first. Does it match how your money really went over the last six months? If it does, the right half is worth taking seriously. If it doesn't, take the forecast lightly.</p>
+    <div class="mc-wrap"><svg viewBox="0 0 ${W} ${H}" class="mc-svg" role="img" aria-label="Monthly money index from ${m[0].label} to ${m[n-1].label}">
+      <rect x="${X(nowI)}" y="${T}" width="${W-R-X(nowI)}" height="${H-T-B}" class="mc-future"/>
+      ${ref(3,'neutral')}${ref(3.7,'easier')}
+      <line x1="${X(nowI)}" x2="${X(nowI)}" y1="${T}" y2="${H-B}" class="mc-now"/>
+      <text x="${X(nowI)}" y="${T-4}" class="mc-nowtxt" text-anchor="middle">today</text>
+      <text x="${(L+X(nowI))/2}" y="${H-6}" class="mc-zone" text-anchor="middle">what already happened</text>
+      <text x="${(X(nowI)+W-R)/2}" y="${H-6}" class="mc-zone" text-anchor="middle">forecast</text>
+      ${yt}${xl}
+      <path d="${past}" class="mc-line"/><path d="${fut}" class="mc-line mc-dash"/>
+      ${dots}<line class="mc-cross" x1="0" x2="0" y1="${T}" y2="${H-B}" style="display:none"/>${hits}
+    </svg><div class="mc-tip" style="display:none"></div></div>
+    <p class="num-note">3 is neutral. Months below 3 have tended to be tighter, with little income; months at 3.7 and above, easier. The solid line is the past, the dashed line the forecast. Tap or hover a point for its value.</p>
+    <details class="mc-table"><summary>See the numbers</summary><table><tr><th>Month</th><th>Index</th><th>Band</th><th></th></tr>${rows}</table></details>
+  </div>`;
+}
+function wireMoneyCurve(m){
+  const svg=document.querySelector('.mc-svg'); if(!svg) return;
+  const tip=document.querySelector('.mc-tip'), cross=svg.querySelector('.mc-cross');
+  svg.querySelectorAll('.mc-hit').forEach(r=>{
+    const show=()=>{const i=+r.dataset.i, x=m[i], c=svg.querySelector(`.mc-dot[data-i="${i}"]`);
+      cross.setAttribute('x1',c.getAttribute('cx')); cross.setAttribute('x2',c.getAttribute('cx')); cross.style.display='';
+      tip.innerHTML=`<b>${x.label}</b><br>${x.value.toFixed(2)} · ${x.band} month${x.when==='future'?' (forecast)':''}`;
+      const box=svg.getBoundingClientRect(), s=box.width/(window._mcW||640);
+      tip.style.left=Math.min(box.width-150,Math.max(0,c.getAttribute('cx')*s-70))+'px'; tip.style.top=Math.max(0,c.getAttribute('cy')*s-58)+'px'; tip.style.display='block';};
+    r.addEventListener('mouseenter',show); r.addEventListener('click',show);
+    r.addEventListener('mouseleave',()=>{tip.style.display='none'; cross.style.display='none';});
+  });
+}
+
 function stars(n){return '★'.repeat(n)+'☆'.repeat(5-n);}
 function miniStars(n){return '●'.repeat(n)+'○'.repeat(5-n);}
 
@@ -809,12 +877,11 @@ async function showForecast(){
   const btn=document.getElementById('fiveBtn');
   if(window.gtag){gtag('event','five_year_interest',{event_category:'engagement',event_label:'coming_soon_click'});}
   btn.textContent='Reading your current chapter…';btn.disabled=true;
-  let overviewText='';
-  try{
-    const r=await fetch('/api/overview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(birth)});
-    const d=await r.json();
-    overviewText=d.text||'';
-  }catch(e){/* fall through to teaser without overview */}
+  let overviewText='', curve=null;
+  const post=u=>fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(birth)}).then(r=>r.json());
+  const [ov,mc]=await Promise.allSettled([post('/api/overview'),post('/api/money_curve')]);
+  if(ov.status==='fulfilled') overviewText=ov.value.text||'';
+  if(mc.status==='fulfilled'&&mc.value.months) curve=mc.value.months;
 
   const block=document.createElement('div');
   block.innerHTML=`
@@ -822,6 +889,7 @@ async function showForecast(){
       <div class="daily-label">Your current chapter</div>
       <p class="daily-text" style="margin-top:14px">${overviewText}</p>
     </div>`:''}
+    ${curve?moneyCurveCard(curve):''}
     <div class="chart-card coming-soon">
       <div class="cs-badge">Coming soon</div>
       <h3 class="cs-title">Your full five-year forecast is *almost* here.</h3>
@@ -830,6 +898,7 @@ async function showForecast(){
       <div class="cs-spark">✦</div>
     </div>`;
   btn.closest('.funnel').replaceWith(block);
+  if(curve) wireMoneyCurve(curve);
 }
 
 function ordinal(n){if(10<=n%100&&n%100<=20)return n+'th';return n+({1:'st',2:'nd',3:'rd'}[n%10]||'th');}

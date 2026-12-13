@@ -110,6 +110,20 @@ def forecast():
     except Exception as e:
         return jsonify({'error': str(e)}), 400
 
+@app.route('/api/money_curve', methods=['POST'])
+def money_curve_api():
+    """Monthly money index: six months back, this month, six months ahead."""
+    d = request.get_json()
+    try:
+        import money_curve as mc
+        chart = engine.compute_from_place(
+            int(d['year']), int(d['month']), int(d['day']),
+            int(d['hour']), int(d['minute']),
+            float(d['lat']), float(d['lon']))
+        return jsonify({'months': mc.money_curve(chart)})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 400
+
 @app.route('/api/numerology', methods=['POST'])
 def numerology_api():
     """Needs only the birth date; the name is optional (it unlocks the name numbers)."""
