@@ -110,6 +110,40 @@ def forecast():
     except Exception as e:
         return jsonify({'error': str(e)}), 400
 
+@app.route('/api/numerology', methods=['POST'])
+def numerology_api():
+    """Needs only the birth date; the name is optional (it unlocks the name numbers)."""
+    d = request.get_json()
+    try:
+        import numerology_reading as nr
+        from datetime import date
+        born = date(int(d['year']), int(d['month']), int(d['day']))
+        return jsonify(nr.reading(born, d.get('name', ''), birth_name=d.get('birth_name', '')))
+    except Exception as e:
+        return jsonify({'error': str(e)}), 400
+
+@app.route('/api/compare', methods=['POST'])
+def compare_api():
+    """Astrology against numerology for this month. Built and tested; hidden in the page
+    (SHOW_COMPARE in index.html) until the monthly checks against real events hold up."""
+    d = request.get_json()
+    try:
+        import compare as cmp
+        from datetime import date
+        chart = engine.compute_from_place(
+            int(d['year']), int(d['month']), int(d['day']),
+            int(d['hour']), int(d['minute']),
+            float(d['lat']), float(d['lon']))
+        born = date(int(d['year']), int(d['month']), int(d['day']))
+        today = date.today()
+        r = cmp.compare_month(chart, born, today.year, today.month)
+        return jsonify({'month': r['month'], 'verdict': r['verdict'], 'shared': r['shared'],
+                        'astro_themes': r['astro']['themes'], 'astro_tone': r['astro']['tone'],
+                        'numerology_number': r['numerology']['number'],
+                        'numerology_themes': r['numerology']['themes'], 'numerology_tone': r['numerology']['tone']})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 400
+
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 8000))
     print(f"\n  Antardasha running -> http://localhost:{port}\n")
