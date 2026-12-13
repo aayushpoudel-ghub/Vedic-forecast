@@ -135,15 +135,16 @@ def compare_api():
             float(d['lat']), float(d['lon']))
         born = date(int(d['year']), int(d['month']), int(d['day']))
         today = date.today()
-        day = cmp.compare_day(chart, born, today)
-        month = cmp.compare_month(chart, born, today.year, today.month)
-        year = cmp.compare_year(chart, born, today)
+        day = cmp.explain_day(chart, born, today)
+        month = cmp.explain_month(chart, born, today.year, today.month)
+        year = cmp.explain_year(chart, born, today)
         def pack(r, label):
             return {'label': label, 'verdict': r['verdict'], 'summary': r['summary'],
-                    'numerology_number': r['numerology']['number']}
+                    'numerology_number': r['numerology']['number'], 'astro_says': r['astro_says'],
+                    'num_says': r['num_says'], 'areas': r['areas'], 'how': r['how']}
         out = {'day': pack(day, today.strftime('%d %B %Y').lstrip('0')),
                'month': pack(month, today.strftime('%B %Y')),
-               'year': pack(year, f"Your year {year['from']} to {year['to']}")}
+               'year': pack(year, '')}
         out['month']['best_days'] = month['astro']['best_days']
         out['month']['hard_days'] = month['astro']['hard_days']
         out['year']['from'], out['year']['to'] = year['from'], year['to']

@@ -287,6 +287,16 @@
   .cmp-partly .cmp-title{color:var(--gold)}
   .cmp-differ .cmp-title{color:var(--vermilion)}
   @media(max-width:760px){.num-profile{margin-left:0}.num-row{grid-template-columns:1fr;gap:2px}.ym-row{grid-template-columns:1fr 30px;}.ym-t{grid-column:1/-1}}
+  .cmp-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}
+  .cmp-col{background:var(--parchment-deep);border-radius:3px;padding:14px 16px}
+  .cmp-areas{margin-top:16px;font-size:14px}
+  .cmp-area{display:grid;grid-template-columns:120px 90px 90px 1fr;gap:10px;padding:8px 4px;border-top:1px solid var(--line-soft);align-items:center}
+  .cmp-head{font-family:'Spline Sans Mono',monospace;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);border-top:none}
+  .cmp-s{color:var(--gold);letter-spacing:1px}
+  .cmp-n{color:var(--ink-soft);font-size:13px}
+  .cmp-how{margin-top:18px;padding:16px;border-left:3px solid var(--gold);background:#fffaf0}
+  .cmp-how p{margin-top:6px;font-size:16px}
+  @media(max-width:760px){.cmp-cols{grid-template-columns:1fr}.cmp-area{grid-template-columns:1fr 80px 80px}.cmp-t{grid-column:1/-1;font-size:13px;color:var(--ink-soft)}.cmp-head span:last-child{display:none}}
   .num-note{font-size:13px;color:var(--ink-soft);margin-top:16px}
   .btn-alt{background:none;border:1px solid var(--gold);color:var(--ink);padding:12px 20px;border-radius:3px;cursor:pointer;font-family:inherit;font-size:14px}
   @media(max-width:760px){.num-hero .num-v{font-size:44px}}
@@ -675,13 +685,18 @@ async function loadNumerology(){
 let cmpLoaded=false;
 function cmpCard(k,o,extra){
   const s=o.summary;
+  const rows=o.areas.map(r=>`<div class="cmp-area"><span class="cmp-a">${r.area}</span><span class="cmp-s">${'★'.repeat(r.astro_stars)}${'☆'.repeat(5-r.astro_stars)}</span><span class="cmp-n">${r.numerology_focus?'● in focus':'·'}</span><span class="cmp-t">${r.together}</span></div>`).join('');
   return `<div class="chart-card cmp-card cmp-${o.verdict}">
     <div class="daily-label">${k}</div>
     <h3 class="cmp-title">${s.title}</h3>
     <p class="daily-text">${s.both}</p>
-    ${s.astro_adds?`<div class="num-row"><span class="num-tag">Astrology</span><span>${s.astro_adds}</span></div>`:''}
-    ${s.num_adds?`<div class="num-row"><span class="num-tag">Numerology ${o.numerology_number}</span><span>${s.num_adds}</span></div>`:''}
-    ${extra||''}</div>`;
+    <div class="cmp-cols">
+      <div class="cmp-col"><span class="num-k">Astrology says</span><ul class="num-list">${o.astro_says.map(x=>`<li>${x}</li>`).join('')}</ul></div>
+      <div class="cmp-col"><span class="num-k">Numerology says (${o.numerology_number})</span><ul class="num-list">${o.num_says.map(x=>`<li>${x}</li>`).join('')}</ul></div>
+    </div>
+    <div class="cmp-areas"><div class="cmp-area cmp-head"><span>Area</span><span>Astrology</span><span>Numerology</span><span>Together</span></div>${rows}</div>
+    ${extra||''}
+    <div class="cmp-how"><span class="num-k">How to use it</span><p>${o.how}</p></div></div>`;
 }
 async function loadCompare(){
   if(cmpLoaded) return;
