@@ -261,6 +261,7 @@
   .num-t{font-size:14px;margin-top:8px;color:var(--ink)}
   .num-hero{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
   .num-hero .num-v{font-size:56px}
+  .num-karmic{font-size:13px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);color:var(--vermilion)}
   .num-note{font-size:13px;color:var(--ink-soft);margin-top:16px}
   .btn-alt{background:none;border:1px solid var(--gold);color:var(--ink);padding:12px 20px;border-radius:3px;cursor:pointer;font-family:inherit;font-size:14px}
   @media(max-width:760px){.num-hero .num-v{font-size:44px}}
@@ -570,7 +571,7 @@ function cap(t){return t?t.charAt(0).toUpperCase()+t.slice(1):t;}
 function after(t){return cap(t.replace(/^[^:]*:\s*/,''));}
 function numCard(label,o){
   if(!o) return '';
-  return `<div class="num-card"><span class="num-k">${label}</span><div class="num-v">${o.number}</div>${o.text?`<div class="num-t">${after(o.text)}</div>`:''}</div>`;
+  return `<div class="num-card"><span class="num-k">${label}</span><div class="num-v">${o.number}</div>${o.text?`<div class="num-t">${after(o.text)}</div>`:''}${o.karmic_text?`<div class="num-karmic">${o.karmic_text}</div>`:''}</div>`;
 }
 function fmtDate(s){const [y,m,d]=s.split('-');return `${+d} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m-1]} ${y}`;}
 async function loadNumerology(){
@@ -589,6 +590,7 @@ async function loadNumerology(){
       <div class="chart-card">
         <div class="daily-label">Your core numbers</div>
         <div class="num-hero"><div class="num-v">${lp.number}</div><div class="num-t" style="font-size:18px">Life Path: ${lp.text.replace(/^[^:]*:\s*/,'')}</div></div>
+        ${lp.karmic_text?`<div class="num-karmic">${lp.karmic_text}</div>`:''}
         <div class="num-grid">${nameCards}${numCard('Birthday',c.birthday)}</div>
         ${c.expression?'':'<p class="num-note">Add your name in the form to unlock Expression, Soul Urge and Personality.</p>'}
         ${bn}

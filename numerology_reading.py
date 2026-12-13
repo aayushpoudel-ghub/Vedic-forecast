@@ -72,6 +72,12 @@ DAY = {
     7: "Think, read, recharge.", 8: "Make the money or career move.",
     9: "Finish things off and let go.",
 }
+KARMIC_TEXT = {
+    13: "Karmic 13: success comes through steady, patient work, not shortcuts.",
+    14: "Karmic 14: freedom is the theme, and moderation is the lesson.",
+    16: "Karmic 16: life can knock down what's built on ego; rebuilding makes you stronger.",
+    19: "Karmic 19: learn to accept help; independence works best with others beside you.",
+}
 ANK_TRAIT = {
     'Sun': "confidence and leadership", 'Moon': "sensitivity and imagination",
     'Jupiter': "wisdom and teaching", 'Rahu': "unconventional, out-of-the-box drive",
@@ -85,11 +91,16 @@ def _root(x):
     return n.reduce(x, ())
 
 
+def _karmic_text(kar):
+    return ' '.join(KARMIC_TEXT[k] for k in kar)
+
+
 def core(born, name, birth_name=None):
     """Core numbers. born: date. name: name used daily. birth_name: optional second name."""
     name, birth_name = clean_name(name), clean_name(birth_name)
     total, lp = n.life_path(born)
     out = {'life_path': {'number': lp, 'total': total, 'karmic': n.karmic(total),
+                         'karmic_text': _karmic_text(n.karmic(total)),
                          'text': f"Life Path {lp}: {ESSENCE.get(lp, ESSENCE[_root(lp)])}."}}
     if name and name.strip():
         nn = n.name_numbers(name)
@@ -97,7 +108,9 @@ def core(born, name, birth_name=None):
                            ('soul_urge', 'Soul Urge (what you want deep down)'),
                            ('personality', 'Personality (how others see you)')]:
             tot, kar, num = nn[key]
-            out[key] = {'number': num, 'total': tot, 'karmic': kar,
+            if tot == 0:  # e.g. a name with no vowels has no Soul Urge
+                continue
+            out[key] = {'number': num, 'total': tot, 'karmic': kar, 'karmic_text': _karmic_text(kar),
                         'text': f"{label} {num}: {ESSENCE.get(num, ESSENCE[_root(num)])}."}
         chald = sum(n.CHALD.get(c, 0) for c in name.upper() if c.isalpha())
         out['namank'] = {'number': _root(chald), 'total': chald, 'planet': n.ANK_PLANET[_root(chald)]}
@@ -105,8 +118,10 @@ def core(born, name, birth_name=None):
         bn = n.name_numbers(birth_name)
         out['birth_name'] = {k: bn[k][2] for k in ('expression', 'soul_urge', 'personality')}
     bd = born.day
-    out['birthday'] = {'number': bd if bd in (11, 22) else _root(bd),
-                       'text': f"Birthday {bd}: a dash of {ESSENCE[_root(bd)].split(':')[0].replace('the ', '')} energy."}
+    # 11, 22 and 29 (2 + 9 = 11) keep their master number
+    bnum = bd if bd in (11, 22) else 11 if n.digits(bd) == 11 else _root(bd)
+    out['birthday'] = {'number': bnum,
+                       'text': f"Birthday {bd}: a dash of {ESSENCE[bnum].split(':')[0].replace('the ', '').split(' (')[0]} energy."}
     mul = _root(born.day); bha = _root(total)
     out['mulank'] = {'number': mul, 'planet': n.ANK_PLANET[mul],
                      'text': f"Mulank {mul} ({n.ANK_PLANET[mul]}): {ANK_TRAIT[n.ANK_PLANET[mul]]}."}
@@ -155,6 +170,8 @@ def _selftest():
     assert c['life_path']['number'] == 33
     assert (c['expression']['number'], c['soul_urge']['number'], c['personality']['number']) == (4, 1, 3)
     assert c['expression']['karmic'] == [13] and c['soul_urge']['karmic'] == [19]
+    assert c['expression']['karmic_text'].startswith('Karmic 13') and c['personality']['karmic_text'] == ''
+    assert core(date(1970, 1, 1), 'YVONNE TAYLOR')['life_path']['karmic_text'].startswith('Karmic 19')
     assert c['namank']['total'] == 50 and c['namank']['number'] == 5
     assert c['mulank']['number'] == 6 and c['bhagyank']['number'] == 6
     assert c['birth_name']['expression'] == 2
@@ -165,6 +182,10 @@ def _selftest():
     assert day_reading(b, date(2026, 12, 8))['number'] == 3
     # a person with no name still gets dates-only numbers
     assert 'expression' not in core(date(1990, 3, 3), '')
+    assert core(date(2000, 2, 29), 'LUCAS MARTIN')['birthday']['number'] == 11
+    assert core(date(1985, 9, 22), 'SOFIA ROSSI')['birthday']['number'] == 22
+    assert core(date(1995, 12, 6), '')['birthday']['number'] == 6
+    assert 'expression' in core(date(1990, 3, 11), 'X Y') and core(date(1990, 3, 11), 'Brynn')['soul_urge']['number'] == 7
     assert year_reading(date(2000, 2, 29), date(2027, 3, 10))['from'] == '2027-02-28'
     assert clean_name("Zoé O'Brien-Smith") == 'ZOE OBRIEN SMITH'
     assert core(date(1990, 3, 3), 'Zoé Dupont')['expression']['number'] == core(date(1990, 3, 3), 'ZOE DUPONT')['expression']['number']
