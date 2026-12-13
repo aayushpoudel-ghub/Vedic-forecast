@@ -12,10 +12,44 @@ def _setup():
     swe.set_sid_mode(swe.SIDM_LAHIRI)
     return swe.FLG_SWIEPH | swe.FLG_SIDEREAL
 
+MONEY_SPREAD=0.8
+
 GOCHARA_GOOD={
  'Sun':[3,6,10,11],'Moon':[1,3,6,7,10,11],'Mars':[3,6,11],'Mercury':[2,4,6,8,10,11],
  'Jupiter':[2,5,7,9,11],'Venus':[1,2,3,4,5,8,9,11,12],'Saturn':[3,6,11],
  'Rahu':[3,6,11],'Ketu':[3,6,11]}
+
+# Vedha (obstruction) for transits from the Moon: good house -> obstructing house.
+# A planet in the obstructing house blocks the good result; no vedha between Sun and Saturn
+# or between Moon and Mercury. Vipareet vedha: a planet in a bad house is relieved when another
+# planet sits in the matching good house (the same pairs read the other way).
+VEDHA={
+ 'Sun':{3:9,6:12,10:4,11:5},'Moon':{1:5,3:9,6:12,7:2,10:4,11:8},'Mars':{3:12,6:9,11:5},
+ 'Mercury':{2:5,4:3,6:9,8:1,10:8,11:12},'Jupiter':{2:12,5:4,7:3,9:10,11:8},
+ 'Venus':{1:8,2:7,3:1,4:10,5:9,8:5,9:11,11:6,12:3},'Saturn':{3:12,6:9,11:5},
+ 'Rahu':{3:12,6:9,11:5},'Ketu':{3:12,6:9,11:5}}
+VEDHA_EXEMPT={frozenset(('Sun','Saturn')),frozenset(('Moon','Mercury'))}
+# Tested 13 Nov 2026 on the income history: with vedha the income gap fell from 0.85 to 0.69
+# (0.73 to 0.74 with the Moon or the nodes excluded as obstructors) and the correlation from 0.66
+# to 0.61 or 0.62. Kept as code, switched off.
+USE_VEDHA=False
+VEDHA_SKIP=('Moon',)   # obstructors: the five slow and medium planets only
+
+def _vedha(planet, pos, nms):
+    """+1 good transit intact, -1 bad transit; 0 when vedha cancels either (blocked good or relieved bad)."""
+    h=_house_from(pos[planet],nms); table=VEDHA.get(planet,{})
+    if h in table:
+        target=table[h]; good=True
+    else:
+        inv={v:k for k,v in table.items()}
+        if h not in inv: return -1
+        target=inv[h]; good=False
+    for q,lon in pos.items():
+        if q==planet or q in VEDHA_SKIP: continue
+        if frozenset((q,planet)) in VEDHA_EXEMPT: continue
+        if _house_from(lon,nms)==target:
+            return 0
+    return 1 if good else -1
 
 TARA_QUALITY=[('Janma',0),('Sampat',1),('Vipat',-1),('Kshema',1),('Pratyak',-1),
  ('Sadhana',1),('Naidhana',-1),('Mitra',1),('Param Mitra',1)]
@@ -32,7 +66,111 @@ def positions(jd, FLG):
 def _house_from(planet_lon, moon_sign):
     return ((int(planet_lon//30) - moon_sign) % 12) + 1
 
-def compute_day(natal_moon_lon, md_lord, d, ad_lord=None):
+RULERS=['Mars','Venus','Mercury','Moon','Sun','Mercury','Venus','Mars','Jupiter','Saturn','Saturn','Jupiter']
+EXALT_SIGN={'Sun':0,'Moon':1,'Mars':9,'Mercury':5,'Jupiter':3,'Venus':11,'Saturn':6}
+DEBIL_SIGN={k:(v+6)%12 for k,v in EXALT_SIGN.items()}
+
+KAKSHYA_ORDER=['Saturn','Jupiter','Mars','Sun','Venus','Mercury','Moon','Lagna']
+
+def _av_scale(planet, lon, base, av):
+    """Ashtakavarga correction of a house-based transit score (Jyotish Knowledge Base, Module 8).
+    Classical rule: a planet transiting a sign where its own BAV has 4+ bindus gives good results,
+    3 or fewer gives weak results, whatever the house. So a 'good house' score shrinks when bindus
+    are few, and a 'bad house' score softens when bindus are many. No correction for the nodes."""
+    if not av or planet not in av.get('bav', {}):
+        return base
+    b = av['bav'][planet][int(lon // 30) % 12]
+    if base > 0:
+        return base * min(1.25, b / 4.0)
+    if base < 0:
+        return base * min(1.5, max(0.25, (8 - b) / 4.0))
+    return 0.05 * (b - 4)
+
+def _kakshya_bonus(planet, lon, av, weight=0.1):
+    """Fine timing: +weight while a slow planet sits in a kakshya whose lord gave it a bindu there."""
+    if not av or planet not in av.get('detail', {}):
+        return 0.0
+    sign = int(lon // 30) % 12
+    lord = KAKSHYA_ORDER[int((lon % 30) // 3.75)]
+    return weight if lord in av['detail'][planet][sign] else 0.0
+
+def _speeds(jd):
+    F=swe.FLG_SWIEPH|swe.FLG_SIDEREAL|swe.FLG_SPEED
+    out={}
+    for nm,pid in [('Mars',swe.MARS),('Mercury',swe.MERCURY),('Jupiter',swe.JUPITER),
+                   ('Venus',swe.VENUS),('Saturn',swe.SATURN)]:
+        out[nm]=swe.calc_ut(jd,pid,F)[0][3]
+    return out
+
+def money_score(pos, spd, nms, asc_sign, levels, av=None, ylevels=None):
+    """Multi-factor wealth score, the way a master weighs it rather than from one transit.
+    Factors: Jupiter from Moon, Jupiter from ascendant, Saturn from Moon, the transit and
+    dignity of the 2nd and 11th lords, planets crossing the 2nd/11th/8th houses,
+    the money-relevance of the running dasha lords, and the daily Moon."""
+    s=0.0
+    def from_moon(p): return _house_from(pos[p],nms)
+    def from_lagna(p): return ((int(pos[p]//30)-asc_sign)%12)+1
+    # 1. Jupiter from natal Moon (classical prosperity transit)
+    jv=_vedha('Jupiter',pos,nms) if USE_VEDHA else None
+    jbase=0.9 if from_moon('Jupiter') in GOCHARA_GOOD['Jupiter'] else -0.5
+    if jv==0: jbase=0.0
+    s += _av_scale('Jupiter', pos['Jupiter'], jbase, av)
+    s += _kakshya_bonus('Jupiter', pos['Jupiter'], av)
+    if asc_sign is not None:
+        # 2. Jupiter from ascendant: wealth houses
+        jl=from_lagna('Jupiter')
+        s += _av_scale('Jupiter', pos['Jupiter'], 0.5 if jl in (2,11) else 0.2 if jl in (1,5,9) else -0.3 if jl in (6,8,12) else 0, av)
+    # 3. Saturn from Moon: gains houses vs Sade Sati / ashtama
+    sm=from_moon('Saturn')
+    sbase=0.5 if sm in (3,6,11) else -0.5 if sm==8 else -0.3 if sm in (12,1,2,4) else 0
+    if USE_VEDHA and _vedha('Saturn',pos,nms)==0: sbase=0.0
+    s += _av_scale('Saturn', pos['Saturn'], sbase, av)
+    s += _kakshya_bonus('Saturn', pos['Saturn'], av)
+    if asc_sign is not None:
+        # 4. lords of the 2nd (wealth) and 11th (gains)
+        for lord in {RULERS[(asc_sign+1)%12], RULERS[(asc_sign+10)%12]}:
+            if lord not in pos: continue
+            s += _av_scale(lord, pos[lord], 0.25 if from_moon(lord) in GOCHARA_GOOD.get(lord,[3,6,11]) else -0.15, av)
+            sg=int(pos[lord]//30)
+            if EXALT_SIGN.get(lord)==sg: s+=0.3
+            elif DEBIL_SIGN.get(lord)==sg: s-=0.25
+            if spd.get(lord,1)<0: s-=0.2
+        # 5. planets crossing the wealth houses
+        for b in ('Venus','Mercury'):
+            if from_lagna(b) in (2,11): s+=0.2
+        for m in ('Saturn','Mars'):
+            h=from_lagna(m)
+            if h==11: s+=0.2
+            elif h==2: s-= 0.3 if spd.get(m,1)<0 else 0.1
+        for n in ('Rahu','Ketu'):
+            h=from_lagna(n)
+            if h in (2,8): s-=0.2
+            elif h==11: s+=0.2
+        # 6. what the running dasha lords rule
+        for lord,w in zip(levels,(0.25,0.3,0.45)):
+            if not lord or lord in ('Rahu','Ketu'): continue
+            ruled=[h for h in range(1,13) if RULERS[(asc_sign+h-1)%12]==lord]
+            for h in ruled:
+                if h in (2,11): s+=w
+                elif h in (5,9): s+=w*0.4
+                elif h in (8,12): s-=w*0.6
+        # 6b. Yogini dasha lords (independent timing layer, lower weight; see yogini.py)
+        if ylevels:
+            for (lord,nature),w in zip(ylevels,(YOGINI_W_AD,YOGINI_W_PD)):
+                if not lord: continue
+                s += w*0.4*(1 if nature=='benefic' else -1)
+                if lord=='Rahu': continue
+                ruled=[h for h in range(1,13) if RULERS[(asc_sign+h-1)%12]==lord]
+                for h in ruled:
+                    if h in (2,11): s+=w
+                    elif h in (5,9): s+=w*0.4
+                    elif h in (8,12): s-=w*0.6
+    # 7. the day's Moon
+    mh=from_moon('Moon')
+    s += 0.5 if mh in (2,11) else -0.4 if mh in (8,12) else 0
+    return s
+
+def compute_day(natal_moon_lon, md_lord, d, ad_lord=None, natal_asc_lon=None, pd_lord=None, av=None, ylevels=None):
     """Core computation: overall + per-area scores for one day.
     ad_lord (antardasha lord), if given, adds finer accuracy."""
     FLG=_setup()
@@ -48,30 +186,33 @@ def compute_day(natal_moon_lon, md_lord, d, ad_lord=None):
     tara_idx=(dmn-nmn)%9; tname,tq=TARA_QUALITY[tara_idx]; overall+=tq*1.5
     moon_h=_house_from(pos['Moon'],nms); overall+=(1.0 if moon_h in GOCHARA_GOOD['Moon'] else -0.7)
     for ben in ['Jupiter','Venus']:
-        h=_house_from(pos[ben],nms); overall+=(0.7 if h in GOCHARA_GOOD[ben] else -0.3)
+        h=_house_from(pos[ben],nms); overall+=_av_scale(ben,pos[ben],(0.7 if h in GOCHARA_GOOD[ben] else -0.3),av)
     for mal in ['Saturn','Mars']:
-        h=_house_from(pos[mal],nms); overall+=(0.5 if h in GOCHARA_GOOD[mal] else -0.6)
+        h=_house_from(pos[mal],nms); overall+=_av_scale(mal,pos[mal],(0.5 if h in GOCHARA_GOOD[mal] else -0.6),av)
     if md_lord in pos:
-        h=_house_from(pos[md_lord],nms); overall+=(0.8 if h in GOCHARA_GOOD.get(md_lord,[3,6,11]) else -0.5)
+        h=_house_from(pos[md_lord],nms); overall+=_av_scale(md_lord,pos[md_lord],(0.8 if h in GOCHARA_GOOD.get(md_lord,[3,6,11]) else -0.5),av)
     # finer: antardasha lord's transit adds a smaller weight
     if ad_lord and ad_lord in pos:
-        h=_house_from(pos[ad_lord],nms); overall+=(0.4 if h in GOCHARA_GOOD.get(ad_lord,[3,6,11]) else -0.25)
+        h=_house_from(pos[ad_lord],nms); overall+=_av_scale(ad_lord,pos[ad_lord],(0.4 if h in GOCHARA_GOOD.get(ad_lord,[3,6,11]) else -0.25),av)
+    # Yogini antardasha and pratyantardasha: benefic or malefic yogini
+    if ylevels:
+        for (lord,nature),w in zip(ylevels,(YOGINI_W_AD,YOGINI_W_PD)):
+            if lord: overall += w*(1 if nature=='benefic' else -1)
 
     # ---- per-area scores ----
     # LOVE/RELATIONSHIP: Venus position + Moon house (7-ish/emotional) 
     venus_h=_house_from(pos['Venus'],nms)
     love = (1.2 if venus_h in GOCHARA_GOOD['Venus'] else -0.9)
     love += (0.6 if moon_h in [5,7,11] else (-0.5 if moon_h in [6,8,12] else 0))
-    # MONEY/FINANCE: Jupiter + house 2/11 emphasis
-    jup_h=_house_from(pos['Jupiter'],nms)
-    money = (1.2 if jup_h in GOCHARA_GOOD['Jupiter'] else -0.7)
-    money += (0.6 if moon_h in [2,11] else (-0.4 if moon_h in [8,12] else 0))
+    # MONEY/FINANCE: multi-factor (see money_score)
+    asc_sign=int(natal_asc_lon//30) if natal_asc_lon is not None else None
+    money = money_score(pos, _speeds(jd), nms, asc_sign, (md_lord, ad_lord, pd_lord), av, ylevels)
     # WORK/CAREER: Sun + Mars + Saturn (effort), house 6/10
     sun_h=_house_from(pos['Sun'],nms); mars_h=_house_from(pos['Mars'],nms); sat_h=_house_from(pos['Saturn'],nms)
     work = 0.0
-    work += (0.6 if sun_h in GOCHARA_GOOD['Sun'] else -0.4)
-    work += (0.5 if mars_h in GOCHARA_GOOD['Mars'] else -0.4)
-    work += (0.5 if sat_h in GOCHARA_GOOD['Saturn'] else -0.5)
+    work += _av_scale('Sun', pos['Sun'], (0.6 if sun_h in GOCHARA_GOOD['Sun'] else -0.4), av)
+    work += _av_scale('Mars', pos['Mars'], (0.5 if mars_h in GOCHARA_GOOD['Mars'] else -0.4), av)
+    work += _av_scale('Saturn', pos['Saturn'], (0.5 if sat_h in GOCHARA_GOOD['Saturn'] else -0.5), av)
     work += (0.5 if moon_h in [6,10,11] else 0)
     # MOOD/ENERGY: Moon house + Tara
     mood = (1.0 if moon_h in GOCHARA_GOOD['Moon'] else -0.8) + tq*0.8
@@ -84,16 +225,58 @@ def compute_day(natal_moon_lon, md_lord, d, ad_lord=None):
         'overall': overall,
         'stars': to5(overall, 0.55),
         'love': love, 'love_stars': to5(love, 0.9),
-        'money': money, 'money_stars': to5(money, 0.85),
+        'money': money, 'money_stars': to5(money, MONEY_SPREAD),
         'work': work, 'work_stars': to5(work, 0.7),
         'mood': mood, 'mood_stars': to5(mood, 0.7),
         'tara': tname,
     }
 
 # backwards-compatible wrapper
-def daily_reading(natal_moon_lon, natal_asc_lon, md_lord, target_date=None):
+def _levels(chart, d, md_lord):
+    if chart is None: return md_lord, None, None
+    try:
+        import timing
+        md,ad,pd=timing.dasha_at(chart, d)
+        return md or md_lord, ad, pd
+    except Exception:
+        return md_lord, None, None
+
+# Yogini weights. Tested 13 Nov 2026 against the income history (Sep 2024 to Nov 2026):
+# at 0.25 / 0.15 the income gap fell from 0.85 to 0.80 (0.83 with the Rahu upachaya rule)
+# and the correlation from 0.66 to 0.60 (0.63). So Yogini stays out of the scores (weights 0)
+# and is reported as a separate cross-check. Raise these only if later data supports it.
+YOGINI_W_AD, YOGINI_W_PD = 0.0, 0.0
+
+def _ylevels(chart, d):
+    """Yogini antardasha and pratyantardasha as ((lord, nature), (lord, nature)), or None."""
+    if chart is None or 'birth_local' not in chart: return None
+    try:
+        import yogini
+        r = yogini.running(chart['planets']['Moon']['lon'], chart['birth_local'], d)
+        if len(r) < 3: return None
+        out = []
+        for n in r[1:3]:
+            lord, nature = yogini.lord_of(n), yogini.NATURE[n]
+            # classical rule: Rahu placed in an upachaya house (3, 6, 10, 11) gives good results in its periods
+            if lord == 'Rahu' and chart['planets']['Rahu']['house'] in (3, 6, 10, 11): nature = 'benefic'
+            out.append((lord, nature))
+        return tuple(out)
+    except Exception:
+        return None
+
+def _chart_av(chart):
+    """Natal ashtakavarga for the chart (None without a full chart)."""
+    if chart is None: return None
+    try:
+        import ashtakavarga
+        return ashtakavarga.compute(chart)
+    except Exception:
+        return None
+
+def daily_reading(natal_moon_lon, natal_asc_lon, md_lord, target_date=None, chart=None):
     d = target_date or datetime.now()
-    return compute_day(natal_moon_lon, md_lord, d)
+    md,ad,pd=_levels(chart,d,md_lord)
+    return compute_day(natal_moon_lon, md, d, ad, natal_asc_lon, pd, _chart_av(chart), _ylevels(chart, d))
 
 
 # ============ PLAIN-LANGUAGE, SPICY TEXT LAYER ============
@@ -245,10 +428,13 @@ def daily_text(r):
     return lines
 
 # ============ MONTHLY ============
-def monthly_reading(natal_moon_lon, natal_asc_lon, md_lord, year=None, month=None):
+def monthly_reading(natal_moon_lon, natal_asc_lon, md_lord, year=None, month=None, chart=None):
     now=datetime.now(); y=year or now.year; m=month or now.month
     ndays=calendar.monthrange(y,m)[1]
-    days=[compute_day(natal_moon_lon, md_lord, datetime(y,m,dd)) for dd in range(1,ndays+1)]
+    days=[]; av=_chart_av(chart)
+    for dd in range(1,ndays+1):
+        dt=datetime(y,m,dd); md,ad,pd=_levels(chart,dt,md_lord)
+        days.append(compute_day(natal_moon_lon, md, dt, ad, natal_asc_lon, pd, av, _ylevels(chart, dt)))
     def avg(k): return sum(d[k] for d in days)/len(days)
     avgs={'overall':avg('overall'),'love':avg('love'),'money':avg('money'),'work':avg('work'),'mood':avg('mood')}
     best=sorted(days,key=lambda d:-d['overall'])[:4]
@@ -257,7 +443,7 @@ def monthly_reading(natal_moon_lon, natal_asc_lon, md_lord, year=None, month=Non
     return {
         'month':calendar.month_name[m],'year':y,
         'avg_stars':to5(avgs['overall'],0.55),
-        'love_stars':to5(avgs['love'],0.9),'money_stars':to5(avgs['money'],0.85),
+        'love_stars':to5(avgs['love'],0.9),'money_stars':to5(avgs['money'],MONEY_SPREAD),
         'work_stars':to5(avgs['work'],0.7),'mood_stars':to5(avgs['mood'],0.7),
         'best_days':sorted([int(d['date'][-2:]) for d in best]),
         'hard_days':sorted([int(d['date'][-2:]) for d in hard]),

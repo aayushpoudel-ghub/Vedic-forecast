@@ -42,7 +42,7 @@ def compute_chart(year, month, day, hour, minute, lat, lon, tz_offset_hours):
         if name in DEBIL and s == DEBIL[name]: return 'Debilitated'
         return ''
 
-    chart = {'ascendant': {}, 'planets': {}}
+    chart = {'ascendant': {}, 'planets': {}, 'birth_local': local, 'birth_place': (lat, lon, tz_offset_hours)}
     n = int(asc//(360/27))
     chart['ascendant'] = {'sign': SIGNS[asc_sign], 'sign_idx': asc_sign, 'deg': round(asc%30,2), 'nakshatra': NAKS[n], 'lon': asc}
     for name, d in pos.items():

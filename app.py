@@ -44,7 +44,7 @@ def daily():
         moon = chart['planets']['Moon']['lon']
         asc = chart['ascendant']['lon']
         md = chart['current_mahadasha']
-        r = daily_mod.daily_reading(moon, asc, md)
+        r = daily_mod.daily_reading(moon, asc, md, chart=chart)
         lines = daily_mod.daily_text(r)
         return jsonify({'stars': r['stars'], 'lines': lines, 'date': r['date'],
                         'love': r['love_stars'], 'money': r['money_stars'],
@@ -65,7 +65,7 @@ def monthly():
         moon = chart['planets']['Moon']['lon']
         asc = chart['ascendant']['lon']
         md = chart['current_mahadasha']
-        mr = daily_mod.monthly_reading(moon, asc, md)
+        mr = daily_mod.monthly_reading(moon, asc, md, chart=chart)
         text = daily_mod.monthly_text(mr, md)
         return jsonify({'avg_stars': mr['avg_stars'], 'text': text,
                         'love': mr['love_stars'], 'money': mr['money_stars'], 'work': mr['work_stars'],

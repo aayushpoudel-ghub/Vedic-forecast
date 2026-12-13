@@ -73,3 +73,28 @@ if __name__=='__main__':
     print("\nSlow transits now:")
     for nm,t in slow_transits(c).items():
         print(f"  {nm}: in {t['sign']} — {t['house_from_lagna']}th from lagna, {t['house_from_moon']}th from Moon")
+
+
+def dasha_at(chart, when):
+    """Mahadasha, antardasha and pratyantardasha lords running on a given date."""
+    def pd(s): return datetime.strptime(s, '%Y-%m-%d') if isinstance(s, str) else s
+    for m in chart['mahadashas_full']:
+        ms, me = pd(m['start']), pd(m['end'])
+        if ms <= when < me:
+            md = m['lord']; tot = DASHA_YEARS[md]; sub = ms
+            for k in range(9):
+                al = DASHA_ORDER[(DASHA_ORDER.index(md) + k) % 9]
+                adur = DASHA_YEARS[al] * tot / 120.0
+                ae = sub + timedelta(days=adur * Y)
+                if sub <= when < ae:
+                    psub = sub
+                    for j in range(9):
+                        pl = DASHA_ORDER[(DASHA_ORDER.index(al) + j) % 9]
+                        pe = psub + timedelta(days=DASHA_YEARS[pl] * adur / 120.0 * Y)
+                        if psub <= when < pe:
+                            return md, al, pl
+                        psub = pe
+                    return md, al, None
+                sub = ae
+            return md, None, None
+    return None, None, None

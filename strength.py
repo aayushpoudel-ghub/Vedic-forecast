@@ -68,6 +68,19 @@ def planet_strength(chart):
 
         out[nm]={'score':round(min(10,score),2),'parts':parts,
                  'verdict':_verdict(min(10,score))}
+    # Full Shadbala (PyJHora, BPHS minimums) replaces the simplified score when available (13 Nov 2026).
+    try:
+        import shadbala as _sb
+        sb=_sb.shadbala(chart)
+    except Exception:
+        sb=None
+    if sb:
+        for nm,v in out.items():
+            if nm in sb:
+                v['simple_score']=v['score']
+                v['score']=round(_sb.score(sb[nm]['ratio']),2)
+                v['parts']['shadbala_rupas']=sb[nm]['rupas']; v['parts']['shadbala_ratio']=sb[nm]['ratio']
+                v['verdict']=_verdict(v['score'])
     return out
 
 def _verdict(s):

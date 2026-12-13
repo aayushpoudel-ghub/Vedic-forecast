@@ -16,11 +16,66 @@ KENDRAS=[1,4,7,10]; TRIKONAS=[1,5,9]; DUSTHANAS=[6,8,12]
 BENEFICS=['Jupiter','Venus','Mercury','Moon']
 MALEFICS=['Sun','Mars','Saturn','Rahu','Ketu']
 
+COMBUST_ORB={'Moon':12,'Mars':17,'Mercury':14,'Jupiter':11,'Venus':10,'Saturn':15}
+GRADES=['weak','moderate','strong']
+
+def _combust(P, nm):
+    if nm not in COMBUST_ORB: return False
+    d=abs((P[nm]['lon']-P['Sun']['lon']+180)%360-180)
+    return d<COMBUST_ORB[nm]
+
+def _strength_filter(chart):
+    """Grade a yoga from the Shadbala of its planets (13 Nov 2026).
+    Average Shadbala score >= 5.5 strong, >= 4 moderate, else weak; one step down for each of:
+    a combust planet involved, the yoga formed in a dusthana (6, 8, 12). Falls back to 'present'."""
+    try:
+        import strength as _st
+        st=_st.planet_strength(chart)
+    except Exception:
+        st=None
+    P=chart['planets']
+    def grade(planets, houses=(), repeats=False):
+        """repeats=True: the same combination recurs in the relevant varga (D9 or D10): one step up."""
+        if not st: return 'present'
+        vals=[st[p]['score'] for p in planets if p in st]
+        if not vals: return 'present'
+        avg=sum(vals)/len(vals)
+        g=2 if avg>=5.5 else 1 if avg>=4 else 0
+        if any(_combust(P,p) for p in planets): g-=1
+        if any(h in DUSTHANAS for h in houses): g-=1
+        if repeats: g+=1
+        return GRADES[min(2,max(0,g))]
+    return grade
+
+def _varga_exchange(P, a, b):
+    """True if a and b also exchange signs in the D10."""
+    try:
+        import divisional
+        lord=['Mars','Venus','Mercury','Moon','Sun','Mercury','Venus','Mars','Jupiter','Saturn','Saturn','Jupiter']
+        da,db=divisional.dasamsa_sign(P[a]['lon']),divisional.dasamsa_sign(P[b]['lon'])
+        return lord[da]==b and lord[db]==a
+    except Exception:
+        return False
+
+def _same_navamsa(P, a, b):
+    try:
+        import divisional
+        return divisional.navamsa_sign(P[a]['lon'])==divisional.navamsa_sign(P[b]['lon'])
+    except Exception:
+        return False
+
+def _chara_karakas(P):
+    """Seven-karaka scheme (Sun to Saturn by degree in sign); see KB 15.5 for why not eight."""
+    order=sorted(['Sun','Moon','Mars','Mercury','Jupiter','Venus','Saturn'],key=lambda p:-(P[p]['lon']%30))
+    names=['AK','AmK','BK','MK','PK','GK','DK']
+    return dict(zip(names,order))
+
 def detect_yogas(chart):
     P=chart['planets']
     asc_idx=chart['ascendant']['sign_idx']
     lords=lords_for_lagna(asc_idx)
     found=[]
+    grade=_strength_filter(chart)
 
     def add(name, meaning, domain, strength='present'):
         found.append({'name':name,'meaning':meaning,'domain':domain,'strength':strength})
@@ -31,13 +86,13 @@ def detect_yogas(chart):
     if rel in (1,4,7,10):
         add('Gajakesari Yoga',
             "Jupiter and the Moon form a powerful, classical combination for intelligence, good reputation, wisdom, and rising fortune through life. It lends respect, optimism, and the support of others.",
-            'fortune')
+            'fortune', grade(['Jupiter','Moon']))
 
     # ---- Budha-Aditya Yoga: Sun + Mercury conjunct ----
     if _conjunct(P,'Sun','Mercury'):
         add('Budha-Aditya Yoga',
             "The Sun and Mercury sit together, sharpening the intellect and communication. It favours clear thinking, learning, analysis, writing, and recognition through the mind.",
-            'career')
+            'career', grade(['Sun','Mercury'],[P['Sun']['house']]))
 
     # ---- Chandra-Mangala: Moon + Mars conjunct (wealth) ----
     if _conjunct(P,'Moon','Mars'):
@@ -56,7 +111,7 @@ def detect_yogas(chart):
     for a,b in raja_pairs:
         add('Raja Yoga',
             f"{a} and {b} — rulers of an angle and a trine of your chart — combine to form a Raja Yoga, a classical mark of success, authority, and rising status. It is one of the strongest indicators of achievement in a chart.",
-            'career','strong')
+            'career', grade([a,b],[P[a]['house']]))
 
     # ---- Dhana Yogas: 2nd & 11th lords related to 5th/9th (wealth) ----
     l2,l5,l9,l11=lords[2],lords[5],lords[9],lords[11]
@@ -66,11 +121,11 @@ def detect_yogas(chart):
                      (l11,l5,'the lords of gains and intelligence'),
                      (l9,l11,'the lords of fortune and gains')]:
         if a!=b and _conjunct(P,a,b):
-            wealth_links.append(desc)
+            wealth_links.append((desc,a,b))
     if wealth_links:
         add('Dhana Yoga',
-            f"A wealth-giving combination forms in your chart, as {wealth_links[0]} unite — a classical signature for accumulating money and prosperity over time.",
-            'wealth')
+            f"A wealth-giving combination forms in your chart, as {wealth_links[0][0]} unite — a classical signature for accumulating money and prosperity over time.",
+            'wealth', grade([wealth_links[0][1],wealth_links[0][2]],[P[wealth_links[0][1]]['house']]))
 
     # ---- Pancha Mahapurusha Yogas: Mars/Mercury/Jupiter/Venus/Saturn in own/exalt AND in a kendra ----
     MPY={'Mars':('Ruchaka','courage, leadership, discipline and physical strength — a commanding, action-oriented nature'),
@@ -100,6 +155,57 @@ def detect_yogas(chart):
     if not occupied_adjacent and not _planet_in_house(P, moon_h)[1:]:
         # only if truly nothing flanks the Moon and Moon alone
         pass  # often cancelled; skip to avoid false alarms
+
+    # Parivartana (sign exchange)
+    sign_lord=['Mars','Venus','Mercury','Moon','Sun','Mercury','Venus','Mars','Jupiter','Saturn','Saturn','Jupiter']
+    seven=['Sun','Moon','Mars','Mercury','Jupiter','Venus','Saturn']
+    done=set()
+    for a in seven:
+        b=sign_lord[P[a]['sign_idx']]
+        if b==a or b not in seven or (b,a) in done: continue
+        if sign_lord[P[b]['sign_idx']]==a:
+            done.add((a,b))
+            ha,hb=P[a]['house'],P[b]['house']
+            ruled={p:[h for h in range(1,13) if lords[h]==p] for p in (a,b)}
+            if 6 in (ha,hb) or 8 in (ha,hb) or 12 in (ha,hb): kind='Dainya'
+            elif 3 in (ha,hb): kind='Khala'
+            else: kind='Maha'
+            add(f'Parivartana Yoga ({kind}): {a} and {b}',
+                f"{a} and {b} sit in each other's signs, linking houses {ha} and {hb} so that each supports the other's affairs. "
+                f"{a} rules {ruled[a]} and {b} rules {ruled[b]}. "
+                + ("Because a difficult house (6, 8 or 12) is part of the exchange, the results come after effort, competition or service." if kind=='Dainya' else "The exchange works like a conjunction of the two lords."),
+                'career' if 10 in ruled[a]+ruled[b] else 'fortune', grade([a,b], repeats=_varga_exchange(P,a,b)))
+
+    # Single-house Vipareeta yogas (Harsha, Sarala, Vimala)
+    for h,yname,desc in [(6,'Harsha','health, victory over rivals and happiness'),
+                         (8,'Sarala','endurance, fearlessness, long life and learning'),
+                         (12,'Vimala','frugality, independence and good conduct')]:
+        l=lords[h]
+        if l in P and P[l]['house'] in DUSTHANAS:
+            add(f'{yname} Yoga (Vipareeta)', f"The lord of house {h} sits in a difficult house, which turns trouble into strength: {desc}.",
+                'fortune', grade([l]))
+
+    # Adhi Yoga: Jupiter, Venus, Mercury in 6th, 7th, 8th from the Moon
+    rel=lambda p: ((P[p]['sign_idx']-P['Moon']['sign_idx'])%12)+1
+    adhi=[p for p in ('Jupiter','Venus','Mercury') if rel(p) in (6,7,8)]
+    if len(adhi)>=2:
+        add('Adhi Yoga', f"{', '.join(adhi)} occupy the 6th, 7th and 8th from the Moon: leadership, trust from others and a comfortable position over time.",
+            'fortune', grade(adhi))
+
+    # Jaimini Raja Yoga: Atmakaraka with Amatyakaraka
+    ck=_chara_karakas(P)
+    if _conjunct(P,ck['AK'],ck['AmK']):
+        add('Jaimini Raja Yoga (Atmakaraka with Amatyakaraka)',
+            f"{ck['AK']} (the soul indicator) and {ck['AmK']} (the career indicator) are together: status through one's own competence, usually switched on in the sub-period of one of them under the other.",
+            'career', grade([ck['AK'],ck['AmK']], repeats=_same_navamsa(P,ck['AK'],ck['AmK'])))
+
+    # Dur and Daridra (caution yogas)
+    if P[lords[10]]['house'] in DUSTHANAS:
+        add('Dur Yoga (caution)', f"The 10th lord {lords[10]} sits in house {P[lords[10]]['house']}: effort is not always credited; work through service, competition or behind the scenes.",
+            'career', 'mitigated' if any(_conjunct(P,lords[10],x) or sign_lord[P[lords[10]]['sign_idx']]==x and sign_lord[P[x]['sign_idx']]==lords[10] for x in seven if x!=lords[10]) else 'present')
+    if P[lords[11]]['house'] in DUSTHANAS:
+        add('Daridra Yoga (caution)', f"The 11th lord {lords[11]} sits in house {P[lords[11]]['house']}: income arrives through effort and can be spent as fast; savings need a system.",
+            'wealth', 'mitigated' if P[lords[11]]['house']==6 and _conjunct(P,lords[11],lords[10]) else 'present')
 
     # ---- Vipareeta Raja Yoga: dusthana lords in dusthanas ----
     l6,l8,l12=lords[6],lords[8],lords[12]
