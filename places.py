@@ -4,6 +4,8 @@ import geonamescache
 from timezonefinder import TimezoneFinder
 import pytz
 from datetime import datetime
+import unicodedata
+from collections import Counter
 
 _gc = geonamescache.GeonamesCache()
 _cities = _gc.get_cities()
@@ -21,7 +23,8 @@ for c in _cities.values():
         'cc': cc,
         'lat': c['latitude'],
         'lon': c['longitude'],
-        'pop': c.get('population', 0)
+        'pop': c.get('population', 0),
+        'admin1': c.get('admin1code', '')
     })
 
 def list_countries():
@@ -32,11 +35,37 @@ def list_countries():
             seen[c['cc']] = c['country']
     return sorted([{'cc': k, 'name': v} for k, v in seen.items()], key=lambda x: x['name'])
 
+def _sort_key(name):
+    """Alphabetical, ignoring accents and case (so Évry sorts with E)."""
+    return unicodedata.normalize('NFKD', name).encode('ascii', 'ignore').decode().casefold()
+
+
+def _coords(lat, lon):
+    return f"{abs(lat):.1f}°{'N' if lat >= 0 else 'S'}, {abs(lon):.1f}°{'E' if lon >= 0 else 'W'}"
+
+
 def cities_in(cc):
-    """All cities for a country code, largest first, with coordinates."""
+    """All cities for a country code, in alphabetical order, with coordinates.
+    Two towns with the same name get the state code (when it is letters, as in the US)
+    or their coordinates added, so they can be told apart."""
     out = [c for c in _CITY_LIST if c['cc'] == cc]
-    out.sort(key=lambda c: -c['pop'])
-    return [{'label': c['name'], 'lat': c['lat'], 'lon': c['lon']} for c in out]
+    dup = {k for k, v in Counter(c['name'] for c in out).items() if v > 1}
+    res = []
+    for c in out:
+        label = c['name']
+        if label in dup:
+            a = c['admin1']
+            label = f"{label}, {a}" if a and a.isalpha() else f"{label} ({_coords(c['lat'], c['lon'])})"
+        res.append({'label': label, 'lat': c['lat'], 'lon': c['lon'], '_k': (_sort_key(label), -c['pop'])})
+    again = {k for k, v in Counter(c['label'] for c in res).items() if v > 1}
+    for c in res:
+        if c['label'] in again:
+            c['label'] = f"{c['label']} ({_coords(c['lat'], c['lon'])})"
+            c['_k'] = (_sort_key(c['label']), c['_k'][1])
+    res.sort(key=lambda c: c['_k'])
+    for c in res:
+        del c['_k']
+    return res
 
 def search_places(query, limit=8):
     """Return matching cities for an autocomplete box, best/biggest first."""
