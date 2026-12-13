@@ -4,15 +4,27 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Antardasha — Your Five-Year Vedic Forecast</title>
-<!-- Google Analytics -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-8SWZG7RMM4"></script>
+<meta name="description" content="A free Vedic astrology and numerology reading computed from your birth date, time and place with the Swiss Ephemeris. Rule based, no AI.">
+<!-- Google Analytics: loaded only after the visitor accepts (see the consent banner script) -->
 <script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-  gtag('config', 'G-8SWZG7RMM4');
+  var GA_ID='G-8SWZG7RMM4', CONSENT_KEY='av_consent', CONSENT_DAYS=182;
+  function readConsent(){
+    try{var c=JSON.parse(localStorage.getItem(CONSENT_KEY)||'null');
+        if(c&&c.t&&(Date.now()-c.t)<CONSENT_DAYS*864e5)return c.v;}catch(e){}
+    return null;
+  }
+  function loadGA(){
+    if(window.gtag)return;
+    window.dataLayer=window.dataLayer||[];
+    window.gtag=function(){dataLayer.push(arguments);};
+    gtag('js',new Date());
+    gtag('config',GA_ID);
+    var sc=document.createElement('script');sc.async=true;
+    sc.src='https://www.googletagmanager.com/gtag/js?id='+GA_ID;
+    document.head.appendChild(sc);
+  }
+  if(readConsent()==='yes')loadGA();
 </script>
-<!-- End Google Analytics -->
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&family=Spline+Sans+Mono:wght@400;500&display=swap');
 
@@ -157,6 +169,30 @@
   .place-item:last-child{border-bottom:none}
   .place-item:hover,.place-item.active{background:var(--parchment-deep)}
   .place-item .pc{font-size:12px;color:var(--ink-soft);font-family:'Spline Sans Mono',monospace}
+  .city-wrap{position:relative}
+  .city-wrap input{width:100%}
+  .city-wrap .place-list{top:100%}
+  .place-item .pc{float:right;margin-left:10px}
+  .place-more{padding:10px 15px;font-size:13px;color:var(--ink-soft);font-style:italic;background:var(--parchment)}
+  .consent{position:fixed;left:16px;right:16px;bottom:16px;z-index:100;max-width:640px;margin:0 auto;
+    background:var(--night);color:#dfe3f0;border:1px solid var(--gold);border-radius:4px;padding:18px 20px;
+    box-shadow:0 14px 40px rgba(0,0,0,.35);font-size:14.5px;line-height:1.5;display:none}
+  .consent.show{display:block}
+  .consent p{margin-bottom:12px}
+  .consent a{color:var(--gold-bright);text-decoration:underline}
+  .consent-btns{display:flex;gap:10px;flex-wrap:wrap}
+  .consent-btns button{flex:1 1 140px;padding:11px 16px;border-radius:3px;cursor:pointer;font-family:inherit;font-size:14px;
+    border:1px solid var(--gold-bright);background:none;color:#fff}
+  .consent-btns button:hover{background:rgba(217,169,78,.15)}
+  .privacy{max-width:760px;margin:0 auto;font-size:15.5px;color:var(--ink-soft);line-height:1.6}
+  .privacy summary{cursor:pointer;font-family:'Fraunces',serif;font-size:24px;color:var(--ink);list-style:none}
+  .privacy summary::-webkit-details-marker{display:none}
+  .privacy summary::after{content:' +';color:var(--gold)}
+  .privacy[open] summary::after{content:' \2212'}
+  .privacy h3{font-size:15px;color:var(--ink);margin:18px 0 4px}
+  .privacy p{margin-bottom:8px}
+  .privacy a{color:var(--ink);text-decoration:underline}
+  footer a{color:#c2c8dd;text-decoration:underline;cursor:pointer;background:none;border:none;font:inherit;padding:0}
   .submit-row{margin-top:32px;display:flex;align-items:center;gap:20px;flex-wrap:wrap}
   .btn-cast{
     background:linear-gradient(180deg,var(--ink),#2b3047);color:#f3ecdd;
@@ -427,8 +463,12 @@
         <select id="country"><option value="">Loading countries…</option></select>
       </div>
       <div class="field">
-        <label for="citySel">City / nearest town</label>
-        <select id="citySel" disabled><option value="">Choose a country first</option></select>
+        <label for="cityInput">City / nearest town</label>
+        <div class="city-wrap">
+          <input type="text" id="cityInput" disabled placeholder="Choose a country first" autocomplete="off" spellcheck="false"
+                 role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cityList">
+          <div class="place-list" id="cityList" role="listbox"></div>
+        </div>
         <span class="hint">Born in a village that isn't listed? Pick the <b>nearest town</b> — the chart is virtually identical.</span>
       </div>
       <div class="field full">
@@ -469,10 +509,37 @@
   </div>
 </section>
 
+<!-- PRIVACY -->
+<section class="section" id="privacy" style="padding-top:0">
+  <details class="privacy" id="privacyBox">
+    <summary>Privacy and cookies</summary>
+    <h3>What you type in</h3>
+    <p>Your name, birth name, date, time and place of birth are sent to our server only to compute your reading. They are not saved: there is no database and no account, and nothing is written to disk. When you close the page, they are gone.</p>
+    <h3>The server</h3>
+    <p>The site runs on Render (render.com). Like any web host, Render keeps short technical logs of requests (IP address, the page asked for, the time). Your birth details travel inside the request, not in the web address, so they do not appear in those logs.</p>
+    <h3>Analytics, only if you accept</h3>
+    <p>If you click Accept, Google Analytics is loaded. It counts visits and which tabs and buttons are used, so we can see what people find useful. It sets cookies and Google receives your IP address and browser details. It never receives your name or birth details. If you click Refuse, Google Analytics is never loaded and no analytics cookies are set.</p>
+    <p>Your answer is remembered in your own browser for six months, then we ask again. You can change it at any time with the <a href="#" class="consentOpen">cookie settings</a> link at the bottom of the page.</p>
+    <h3>Fonts</h3>
+    <p>The page fonts are loaded from Google Fonts, so your browser contacts Google's servers to download them.</p>
+    <h3>Questions</h3>
+    <p>Ask through the project page on <a href="https://github.com/aayushpoudel-ghub/Vedic-forecast/issues" target="_blank" rel="noopener">GitHub</a>.</p>
+  </details>
+</section>
+
 <footer>
   <div class="brand">Antar<span style="color:var(--gold-bright)">dasha</span></div>
   <p>Sidereal computation via Swiss Ephemeris · Lahiri ayanāṁśa · For reflection, not prediction.</p>
+  <p style="margin-top:10px"><a href="#privacy" id="privacyLink">Privacy</a> · <a href="#" class="consentOpen">Cookie settings</a></p>
 </footer>
+
+<div class="consent" id="consent" role="dialog" aria-live="polite" aria-label="Cookie choice">
+  <p>May we use Google Analytics to count visits and see which parts of the site are used? It sets cookies. Your birth details are never sent to it. <a href="#privacy" id="consentMore">Read more</a></p>
+  <div class="consent-btns">
+    <button type="button" id="consentNo">Refuse</button>
+    <button type="button" id="consentYes">Accept</button>
+  </div>
+</div>
 
 <script>
 // ---------- starfield ----------
@@ -492,6 +559,31 @@
     requestAnimationFrame(draw);
   }
   draw();
+})();
+
+// ---------- cookie consent ----------
+(function(){
+  const box=document.getElementById('consent');
+  function save(v){try{localStorage.setItem(CONSENT_KEY,JSON.stringify({v:v,t:Date.now()}));}catch(e){}}
+  function clearGACookies(){
+    document.cookie.split(';').map(c=>c.trim().split('=')[0]).filter(n=>/^_ga/.test(n)).forEach(n=>{
+      const host=location.hostname, parts=host.split('.');
+      const doms=['',host,'.'+host];
+      for(let i=1;i<parts.length-1;i++)doms.push('.'+parts.slice(i).join('.'));
+      doms.forEach(d=>{document.cookie=n+'=; Max-Age=0; path=/'+(d?'; domain='+d:'');});
+    });
+  }
+  document.getElementById('consentYes').addEventListener('click',()=>{save('yes');box.classList.remove('show');loadGA();});
+  document.getElementById('consentNo').addEventListener('click',()=>{
+    const had=!!window.gtag;save('no');box.classList.remove('show');
+    clearGACookies();
+    if(had){window['ga-disable-'+GA_ID]=true;}
+  });
+  document.querySelectorAll('.consentOpen').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();box.classList.add('show');}));
+  const openPrivacy=()=>{document.getElementById('privacyBox').open=true;};
+  document.getElementById('consentMore').addEventListener('click',openPrivacy);
+  document.getElementById('privacyLink').addEventListener('click',openPrivacy);
+  if(readConsent()===null)box.classList.add('show');
 })();
 
 // ---------- forecast (calls backend engine) ----------
@@ -516,35 +608,87 @@ const placeEl=document.getElementById('place');
   }
 })();
 
-// when country chosen, load its cities
+// when country chosen, load its cities into the type to search box
+const cityInput=document.getElementById('cityInput');
+const cityList=document.getElementById('cityList');
+let cities=[], cityHits=[], cityActive=-1;
+const fold=t=>t.normalize('NFKD').replace(/[̀-ͯ]/g,'').toLowerCase();
+const esc=t=>String(t).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+const CITY_SHOW=60;
+
+function clearCoords(){latEl.value='';lonEl.value='';placeEl.value='';}
+
 countrySel.addEventListener('change',async()=>{
   const cc=countrySel.value;
-  latEl.value='';lonEl.value='';
-  if(!cc){citySel.innerHTML='<option value="">Choose a country first</option>';citySel.disabled=true;return;}
-  citySel.disabled=true;citySel.innerHTML='<option value="">Loading cities…</option>';
+  clearCoords();cities=[];cityInput.value='';closeCities();
+  if(!cc){cityInput.disabled=true;cityInput.placeholder='Choose a country first';return;}
+  cityInput.disabled=true;cityInput.placeholder='Loading cities…';
   try{
     const r=await fetch('/api/cities?cc='+encodeURIComponent(cc));
     const cs=await r.json();
-    if(!cs.length){citySel.innerHTML='<option value="">No cities listed — use manual coordinates</option>';return;}
-    citySel.innerHTML='<option value="">Select your city / nearest town…</option>'+
-      cs.map((c,i)=>`<option value="${i}" data-lat="${c.lat}" data-lon="${c.lon}" data-label="${c.label}">${c.label}</option>`).join('');
-    citySel.disabled=false;
-    // stash for lookup
-    citySel._cities=cs;
+    if(!cs.length){cityInput.placeholder='No cities listed, use manual coordinates';return;}
+    cities=cs.map(c=>Object.assign({k:fold(c.label)},c));
+    cityInput.disabled=false;
+    cityInput.placeholder='Type to search '+cs.length.toLocaleString('en')+' places…';
   }catch(e){
-    citySel.innerHTML='<option value="">Could not load cities</option>';
+    cityInput.placeholder='Could not load cities';
   }
 });
 
-// when city chosen, set coordinates
-citySel.addEventListener('change',()=>{
-  const cs=citySel._cities||[];
-  const idx=parseInt(citySel.value);
-  if(isNaN(idx)||!cs[idx]){latEl.value='';lonEl.value='';return;}
-  latEl.value=cs[idx].lat;lonEl.value=cs[idx].lon;
+function filterCities(q){
+  q=fold(q.trim());
+  if(!q)return cities;
+  const starts=[],words=[],inside=[];
+  for(const c of cities){
+    const pos=c.k.indexOf(q);
+    if(pos===0)starts.push(c);
+    else if(pos>0&&/[\s\-'(,]/.test(c.k[pos-1]))words.push(c);
+    else if(pos>0)inside.push(c);
+  }
+  return starts.concat(words,inside);
+}
+
+function renderCities(){
+  cityHits=filterCities(cityInput.value);
+  cityActive=cityHits.length?0:-1;
+  if(!cityHits.length){
+    cityList.innerHTML='<div class="place-more">No match. Try another spelling, the nearest town, or enter coordinates manually.</div>';
+  }else{
+    const shown=cityHits.slice(0,CITY_SHOW);
+    cityList.innerHTML=shown.map((c,i)=>`<div class="place-item${i===0?' active':''}" role="option" id="city-opt-${i}" data-i="${i}">${esc(c.label)}</div>`).join('')+
+      (cityHits.length>CITY_SHOW?`<div class="place-more">${(cityHits.length-CITY_SHOW).toLocaleString('en')} more, keep typing to narrow down</div>`:'');
+  }
+  cityList.classList.add('show');cityInput.setAttribute('aria-expanded','true');
+}
+function closeCities(){cityList.classList.remove('show');cityInput.setAttribute('aria-expanded','false');cityActive=-1;}
+function moveActive(d){
+  const items=cityList.querySelectorAll('.place-item');if(!items.length)return;
+  if(cityActive>=0)items[cityActive].classList.remove('active');
+  cityActive=(cityActive+d+items.length)%items.length;
+  items[cityActive].classList.add('active');items[cityActive].scrollIntoView({block:'nearest'});
+  cityInput.setAttribute('aria-activedescendant','city-opt-'+cityActive);
+}
+function pickCity(i){
+  const c=cityHits[i];if(!c)return;
+  latEl.value=c.lat;lonEl.value=c.lon;
   const cname=countrySel.options[countrySel.selectedIndex].text;
-  placeEl.value=cs[idx].label+', '+cname;
+  placeEl.value=c.label+', '+cname;
+  cityInput.value=c.label;closeCities();
+}
+cityInput.addEventListener('input',()=>{clearCoords();renderCities();});
+cityInput.addEventListener('focus',()=>{if(!cityInput.disabled&&!latEl.value)renderCities();});
+cityInput.addEventListener('keydown',e=>{
+  if(!cityList.classList.contains('show')){if(e.key==='ArrowDown'){renderCities();e.preventDefault();}return;}
+  if(e.key==='ArrowDown'){moveActive(1);e.preventDefault();}
+  else if(e.key==='ArrowUp'){moveActive(-1);e.preventDefault();}
+  else if(e.key==='Enter'){if(cityActive>=0){pickCity(cityActive);e.preventDefault();}}
+  else if(e.key==='Escape'){closeCities();}
 });
+cityList.addEventListener('mousedown',e=>{
+  const it=e.target.closest('.place-item');if(!it)return;
+  e.preventDefault();pickCity(+it.dataset.i);
+});
+document.addEventListener('click',e=>{if(!e.target.closest('.city-wrap'))closeCities();});
 
 // ---------- manual coordinate fallback ----------
 let manualMode=false;
@@ -569,7 +713,7 @@ document.getElementById('castBtn').addEventListener('click',async()=>{
   if(!isNaN(latM)&&!isNaN(lonM)){lat=latM;lon=lonM;if(!place)place='Manual location';}
 
   if(!dob||!tob){alert('Please enter both date and time of birth.');return;}
-  if(isNaN(lat)||isNaN(lon)){alert('Choose your country and city from the dropdowns, or open "enter coordinates manually".');return;}
+  if(isNaN(lat)||isNaN(lon)){alert('Choose your country, then type your city and pick it from the list, or open "enter coordinates manually".');return;}
 
   const [Y,M,D]=dob.split('-').map(Number);
   const [h,mi]=tob.split(':').map(Number);

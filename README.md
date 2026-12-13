@@ -1,103 +1,118 @@
-# Antardasha — Five-Year Vedic Forecast
+# Antardasha: Vedic astrology and numerology forecasts
 
-A web app that computes a real sidereal Vedic astrology chart from a birth date,
-time, and place, and turns it into a five-year forecast covering career, wealth,
-relationships, health, and remedies.
+Live site: **https://vedic-forecast.onrender.com**
 
-The astronomy is **real** — it uses the Swiss Ephemeris (the same library
-professional jyotiṣa software uses) with the Lahiri ayanāṁśa. The engine has been
-verified to reproduce known charts exactly (correct ascendant, planetary signs,
-dignities, and Vimśottarī daśā dates).
+Antardasha computes a real sidereal Vedic birth chart from a birth date, time and
+place, and turns it into plain-language readings: today, this month, the current
+chapter of life with a money trend, and a numerology reading that can be set side by
+side with the astrology.
 
----
+Everything is **rule based**. There is no AI model in the loop: every sentence on the
+page comes from a written rule applied to computed facts, so any reading can be traced
+back to the planetary position, period or number that produced it.
 
-## What's in the box
+## What the site offers
 
-| File | What it does |
-|------|--------------|
-| `index.html` | The full front-end — hero, method, the cast form (date, time, place with autocomplete), and the result panel. Self-contained. |
-| `engine.py` | The astronomical core. Computes sidereal longitudes, ascendant, house placements, dignities, navāṁśa basis, and the Vimśottarī daśā / antardaśā. |
-| `places.py` | Offline place lookup — turns a city name into coordinates **and** the historically-correct timezone offset. No internet, no API keys. |
-| `interpret.py` | The interpretation layer — turns the computed chart facts into forecast prose using a transparent rule engine. |
-| `app.py` | A small Flask server that serves the page and exposes `/api/places` and `/api/forecast`. |
+| Tab or section | What the visitor gets |
+| :- | :- |
+| **Astrology: today** | A star rating for the day and the reasons behind it, from today's transits against the birth chart (Moon's nakshatra tara, transit houses, Ashtakavarga bindus). |
+| **Astrology: this month** | The month ahead, its best and hardest days, and which life areas are lit up. |
+| **Astrology: current chapter** | A jargon free overview of the running Vimshottari period, plus a **money trend chart**: six months back and six months ahead, so visitors can check the past half against their own memory before trusting the future half. |
+| **Numerology** | Life Path, Expression, Soul Urge, Personality and Birthday numbers with full profiles, karmic debt notes, how the numbers combine, the personal year with month by month detail, and the Indian Mulank, Bhagyank and Namank. Works from the date of birth alone. |
+| **Compare** | Astrology and numerology on 11 shared themes, for today, this month and this year: where they agree, where they differ, the reasons from each system, an area by area table and how to use the result. |
+| **Five-year forecast** | Shown as "coming soon" while interest is measured. |
 
-The user enters only **three things — date, time, and place.** They type their birth
-city, pick it from a dropdown (each option shows its country, so there's no
-ambiguity between e.g. London UK and London Canada), and the app works out the
-latitude, longitude, and the correct timezone-with-historical-DST internally.
+## How the engine works
 
----
+* **Astronomy:** Swiss Ephemeris (`pyswisseph`), Lahiri ayanamsha, mean nodes,
+  whole sign houses. Verified against known charts (ascendant, signs, dignities and
+  dasha dates match exactly).
+* **Time zones:** `places.py` finds the time zone from the coordinates and applies the
+  daylight saving rules **in force on the birth date**, which avoids the most common
+  cause of wrong charts.
+* **Places:** an offline city database (`geonamescache`), so no external API or key.
+  Visitors pick a country, then type to search its cities (alphabetical, accent
+  insensitive; towns sharing a name are labelled by state or coordinates). Manual
+  coordinates are available for anything not listed.
+* **Timing:** Vimshottari dasha to the third level, Yogini dasha as a second opinion
+  (shown, but not used in the scores).
+* **Numerology:** Life Path from every digit (11, 22 and 33 kept), personal year
+  starting on the birthday, Y counted as a consonant before a vowel, Pythagorean
+  letters for the Western numbers and Chaldean for Namank.
+
+## Files
+
+| File | Role |
+| :- | :- |
+| `app.py` | Flask server: serves the page and the JSON API below. |
+| `index.html` | The whole front end in one file: form, tabs, charts, consent banner and privacy note. |
+| `engine.py` | Astronomical core: sidereal longitudes, ascendant, houses, dignities, Vimshottari periods. |
+| `places.py` | Countries, cities and historical time zone offsets. |
+| `daily.py` | Daily and monthly readings from real transits; Ashtakavarga based scoring. |
+| `overview.py` | "Your current chapter": the plain-language life overview. |
+| `money_curve.py` | Monthly money index for the six months behind and ahead of today. |
+| `timing.py` | Finer timing: the third dasha level and its dates. |
+| `yogini.py` | Yogini dasha (8 yoginis, 36 year cycle). |
+| `ashtakavarga.py` | Bhinnashtakavarga for the seven planets and Sarvashtakavarga. |
+| `strength.py` | Planetary strength, aspects and Ashtakavarga summary. |
+| `shadbala.py` | Full six-fold strength through PyJHora when it is installed; otherwise `strength.py` is used. |
+| `yogas.py` | Named planetary combinations, graded by strength. |
+| `divisional.py` | Divisional charts (vargas) for specific life areas. |
+| `exceptions.py` | Special-case rules that override the general ones. |
+| `synthesis.py` | Looks for agreement between independent indicators. |
+| `signature.py` | "How your life rewards you": earned versus sudden gains. |
+| `context.py` | Context derived from the birth date (age, life stage). |
+| `interpret.py` | Rule-based text for the longer forecast. |
+| `numerology.py` | Numerology calculations. |
+| `numerology_reading.py` | Core numbers, personal year, month and day readings. |
+| `numerology_texts.py` | The longer numerology profiles and year guidance. |
+| `compare.py` | The shared theme vocabulary, verdicts and explanations for the Compare tab. |
+
+## API
+
+All reading endpoints take a JSON body (`POST`) with the birth details, so birth data
+never appears in web addresses or server request logs.
+
+| Endpoint | Returns |
+| :- | :- |
+| `GET /api/countries` | Countries, alphabetical. |
+| `GET /api/cities?cc=FR` | Cities of one country, alphabetical, with coordinates. |
+| `GET /api/places?q=orl` | Quick place search across all countries. |
+| `POST /api/daily` | Today's reading. |
+| `POST /api/monthly` | This month's reading. |
+| `POST /api/overview` | The current chapter. |
+| `POST /api/money_curve` | Money index, six months back and six ahead. |
+| `POST /api/forecast` | The full chart and long forecast. |
+| `POST /api/numerology` | The numerology reading. |
+| `POST /api/compare` | Astrology against numerology for day, month and year. |
 
 ## Run it locally
 
 ```bash
-pip install flask pyswisseph
+pip install -r requirements.txt
 python app.py
-# open http://localhost:8000
+# then open http://localhost:8000
 ```
 
-Enter a birth date, time, place, the UTC offset **in effect on that date** at that
-place, and latitude/longitude. The form returns the computed chart and forecast.
+## Deployment
 
----
+Hosted on Render's free tier with automatic deploys from the `main` branch. The free
+tier sleeps after a quiet spell, so the first visit afterwards can take up to a
+minute to wake the server.
 
-## Two important accuracy notes
+## Privacy
 
-1. **Timezone history is handled for you.** The single biggest source of wrong
-   charts is using today's UTC offset for a historical birth. This app avoids that:
-   `places.py` derives the timezone from the birth coordinates and applies the DST
-   rules *in effect on the birth date* (via `timezonefinder` + `pytz`). It correctly
-   returns, for example, +00:00 for a 2002 Morocco birth (no DST then) but +01:00
-   for a 2010 one. The offline city database (`geonamescache`) covers 30,000+ cities.
+Birth details are used only to compute the reading and are not stored: there is no
+database and no account. Google Analytics is loaded **only after the visitor clicks
+Accept** on the consent banner; the choice is kept in the visitor's browser for six
+months and can be changed from the footer. The full note is on the site under
+"Privacy and cookies".
 
-2. **Birth time matters.** The ascendant moves ~1° every 4 minutes, so a rounded
-   birth time makes the house-based predictions softer. The UI says so honestly.
+## What this is and isn't
 
----
-
-## Making the readings richer (optional)
-
-`interpret.py` is a **rule engine**: transparent, free, and consistent, but
-necessarily more formulaic than a human jyotiṣī. To get readings closer to a
-careful hand-written analysis, send the computed `chart` JSON to an LLM and have it
-write the prose. Sketch:
-
-```python
-# in app.py, after computing `chart`:
-prompt = f"""You are an experienced Vedic astrologer. Here is a computed sidereal
-chart (Lahiri). Write a specific, grounded five-year forecast for career and wealth.
-Be honest that a favorable period is permission for effort, not a guarantee.
-Chart: {json.dumps(chart)}"""
-# call your LLM of choice, return its text in place of (or alongside) sections
-```
-
-Keep the computation in Python (it must be exact); use the model only for the
-*language*, never for the math.
-
----
-
-## Deploy
-
-It's a static page plus a tiny Python API, so almost anything works:
-
-- **Render / Railway / Fly.io** — point at `app.py` (`gunicorn app:app`), set the
-  Python buildpack, done.
-- **A VPS** — `pip install`, run behind nginx + gunicorn.
-- **Vercel / Netlify** — host `index.html` as static and run the engine as a
-  serverless function (port `engine.py` into the function).
-
----
-
-## Please read: what this is and isn't
-
-The positions and dates are computed exactly. The **interpretation is a symbolic,
-interpretive tradition — not a validated predictive science.** Present it honestly:
-
-- A favorable period is **permission, not delivery** — it describes conditions under
-  which effort tends to pay off, never a guaranteed outcome.
-- It is **not** a substitute for medical, legal, financial, or psychological advice.
-- It works best as a mirror for reflection, not a basis for irreversible decisions.
-
-The interface already states this in good faith. If you publish it for others,
-please keep that framing — it's the difference between a thoughtful tool and one
-that misleads people about their lives.
+The positions and dates are computed exactly. The **interpretation** belongs to a
+symbolic tradition and is not a validated predictive science. A favorable period is
+**permission, not delivery**: it describes conditions in which effort tends to pay
+off, never a guaranteed outcome. Nothing here replaces medical, legal, financial or
+psychological advice. The site says so on the page, and anyone reusing this code is
+asked to keep that framing.
