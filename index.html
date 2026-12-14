@@ -169,6 +169,41 @@
   .place-item:last-child{border-bottom:none}
   .place-item:hover,.place-item.active{background:var(--parchment-deep)}
   .place-item .pc{font-size:12px;color:var(--ink-soft);font-family:'Spline Sans Mono',monospace}
+  .mode-switch{display:inline-flex;border:1px solid var(--line);border-radius:3px;overflow:hidden;margin-bottom:34px}
+  .mode-switch button{font-family:'Spline Sans Mono',monospace;font-size:12.5px;text-transform:uppercase;letter-spacing:.1em;
+    padding:11px 22px;border:none;background:#fff;color:var(--ink-soft);cursor:pointer}
+  .mode-switch button+button{border-left:1px solid var(--line)}
+  .mode-switch button[aria-selected="true"]{background:var(--night);color:var(--gold-bright)}
+  .mode-switch button:focus-visible,.hand-toggle button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  .palm-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:44px;align-items:center}
+  .palm-stage{text-align:center}
+  .palm-svg{width:100%;max-width:380px;display:block;margin:0 auto;touch-action:none}
+  .palm-outline{fill:none;stroke:#8c7a5b;stroke-width:5;stroke-linejoin:round}
+  .palm-fill{fill:#f7efe0;stroke:none}
+  .palm-creases path{fill:none;stroke:#cdbf9f;stroke-width:1.6;stroke-linecap:round}
+  .palm-hand{transition:transform .35s ease}
+  .palm-hand.left{transform:translateX(410px) scaleX(-1)}
+  .palm-caption{font-family:'Spline Sans Mono',monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);margin-top:10px}
+  .palm-side h3{font-family:'Fraunces',serif;font-weight:400;font-size:30px;line-height:1.15;margin:12px 0 12px}
+  .palm-side>p{font-size:15.5px;color:var(--ink-soft);line-height:1.6;margin-bottom:22px}
+  .palm-badge{display:inline-block;font-family:'Spline Sans Mono',monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;
+    color:var(--night);background:var(--gold-bright);padding:4px 10px;border-radius:2px}
+  .palm-side label{display:block}
+  .hand-toggle{display:inline-flex;border:1px solid var(--line);border-radius:3px;overflow:hidden}
+  .hand-toggle button{font-family:'Inter',sans-serif;font-size:15px;padding:10px 22px;border:none;background:#fff;color:var(--ink);cursor:pointer}
+  .hand-toggle button+button{border-left:1px solid var(--line)}
+  .hand-toggle button[aria-pressed="true"]{background:var(--parchment-deep);font-weight:600}
+  .palm-side .hint{display:block}
+  .palm-steps{margin:22px 0 0 20px;font-size:15px;color:var(--ink-soft);line-height:1.55}
+  .palm-steps li{margin-bottom:6px}
+  .palm-steps b{color:var(--ink);font-weight:600}
+  .palm-note{font-size:14.5px!important;font-style:italic;margin-top:14px}
+  @media (max-width:760px){
+    .palm-grid{grid-template-columns:1fr;gap:26px}
+    .palm-svg{max-width:300px}
+    .mode-switch{display:flex}
+    .mode-switch button{flex:1;padding:11px 10px}
+  }
   .city-wrap{position:relative}
   .city-wrap input{width:100%}
   .city-wrap .place-list{top:100%}
@@ -433,11 +468,16 @@
 <section class="section" id="cast" style="padding-top:0">
   <div class="sec-head">
     <div class="sec-num">03 — CAST</div>
-    <h2>Enter the birth details.</h2>
-    <p>Time matters. A difference of fifteen minutes can shift the ascendant — so use the most accurate birth time you have, and know that a rounded time makes the house-based predictions less precise.</p>
+    <h2 id="castTitle">Enter the birth details.</h2>
+    <p id="castIntro">Time matters. A difference of fifteen minutes can shift the ascendant — so use the most accurate birth time you have, and know that a rounded time makes the house-based predictions less precise.</p>
   </div>
 
   <div class="form-wrap">
+    <div class="mode-switch" role="tablist" aria-label="Choose what to read">
+      <button type="button" role="tab" id="modeBirthBtn" aria-selected="true" aria-controls="modeBirth">Birth details</button>
+      <button type="button" role="tab" id="modePalmBtn" aria-selected="false" aria-controls="modePalm">Palm</button>
+    </div>
+    <div id="modeBirth" role="tabpanel" aria-labelledby="modeBirthBtn">
     <div class="field-grid">
       <div class="field">
         <label for="fullname">Your name</label>
@@ -491,6 +531,42 @@
     <div class="submit-row" style="margin-top:10px">
       <button class="btn-alt" id="numBtn">✶ Numerology only</button>
       <span class="submit-note">No birth time or place? Numerology needs just your date of birth (and your name, if you like).</span>
+    </div>
+    </div>
+
+    <div id="modePalm" role="tabpanel" aria-labelledby="modePalmBtn" hidden>
+      <div class="palm-grid">
+        <div class="palm-stage">
+          <svg class="palm-svg" id="palmSvg" viewBox="0 0 410 520" role="img" aria-label="Outline of an open palm, as you see your own hand">
+  <defs><g id="handShape"><rect x="-19.0" y="-124" width="38" height="170" rx="19.0" transform="translate(121,264) rotate(-13)"/><rect x="-21.0" y="-150" width="42" height="196" rx="21.0" transform="translate(163,226) rotate(-5)"/><rect x="-22.5" y="-165" width="45" height="211" rx="22.5" transform="translate(208,214) rotate(1)"/><rect x="-21.5" y="-146" width="43" height="192" rx="21.5" transform="translate(253,224) rotate(8)"/><rect x="-30.0" y="-162" width="60" height="208" rx="30.0" transform="translate(280,428) rotate(33)"/><path d="M104,262 C90,340 92,430 112,540 L290,540 C296,505 314,474 321,444 C326,416 300,320 276,228 L138,230 Z"/></g></defs>
+  <g class="palm-hand" id="palmHand">
+    <use href="#handShape" class="palm-outline"/>
+    <use href="#handShape" class="palm-fill"/>
+    <g class="palm-creases"><path d="M-11.4,-86.8 q11.4,3.0 22.8,0" transform="translate(121,264) rotate(-13)"/><path d="M-11.4,-49.6 q11.4,3.0 22.8,0" transform="translate(121,264) rotate(-13)"/><path d="M-12.6,-105.0 q12.6,3.0 25.2,0" transform="translate(163,226) rotate(-5)"/><path d="M-12.6,-60.0 q12.6,3.0 25.2,0" transform="translate(163,226) rotate(-5)"/><path d="M-13.5,-115.5 q13.5,3.0 27.0,0" transform="translate(208,214) rotate(1)"/><path d="M-13.5,-66.0 q13.5,3.0 27.0,0" transform="translate(208,214) rotate(1)"/><path d="M-12.9,-102.2 q12.9,3.0 25.8,0" transform="translate(253,224) rotate(8)"/><path d="M-12.9,-58.4 q12.9,3.0 25.8,0" transform="translate(253,224) rotate(8)"/><path d="M-18.0,-97.2 q18.0,3.0 36.0,0" transform="translate(280,428) rotate(33)"/><path d="M146,512 q70,9 138,0"/></g>
+    <g id="palmLines"></g>
+  </g>
+</svg>
+          <div class="palm-caption" id="palmCaption">Right hand, palm facing you</div>
+        </div>
+        <div class="palm-side">
+          <span class="palm-badge">Coming soon</span>
+          <h3>Draw your palm lines</h3>
+          <p>Hold your hand open in front of you and draw the lines you see on it, one at a time. The shape of each line, its length and where it starts and ends are read against the classical rules of palmistry. No photo and no upload: you draw, and the drawing is read.</p>
+          <label>Which hand?</label>
+          <div class="hand-toggle" role="group" aria-label="Which hand">
+            <button type="button" data-hand="left" aria-pressed="false">Left</button>
+            <button type="button" data-hand="right" aria-pressed="true">Right</button>
+          </div>
+          <span class="hint">Most palmists read the hand you write with.</span>
+          <ol class="palm-steps">
+            <li><b>Heart line</b>, the highest line, just under the fingers</li>
+            <li><b>Head line</b>, across the middle of the palm</li>
+            <li><b>Life line</b>, the curve around the base of the thumb</li>
+            <li><b>Fate line</b>, running up the centre, if you have one</li>
+          </ol>
+          <p class="palm-note">Then drag any line to see how its meaning would change.</p>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -559,6 +635,34 @@
     requestAnimationFrame(draw);
   }
   draw();
+})();
+
+// ---------- birth details / palm switch ----------
+(function(){
+  const bBtn=document.getElementById('modeBirthBtn'), pBtn=document.getElementById('modePalmBtn');
+  const bPan=document.getElementById('modeBirth'), pPan=document.getElementById('modePalm');
+  const title=document.getElementById('castTitle'), intro=document.getElementById('castIntro');
+  const T={birth:[title.textContent,intro.innerHTML],
+           palm:['Read your palm.','Palm reading works from what you can see on your own hand. Draw the main lines, and each one is read by its shape, length and position.']};
+  function setMode(m){
+    const palm=m==='palm';
+    bBtn.setAttribute('aria-selected',String(!palm));pBtn.setAttribute('aria-selected',String(palm));
+    bPan.hidden=palm;pPan.hidden=!palm;
+    title.textContent=T[m][0];intro.innerHTML=T[m][1];
+    if(palm&&window.gtag)gtag('event','palm_view');
+  }
+  bBtn.addEventListener('click',()=>setMode('birth'));
+  pBtn.addEventListener('click',()=>setMode('palm'));
+  [bBtn,pBtn].forEach(b=>b.addEventListener('keydown',e=>{
+    if(e.key==='ArrowRight'||e.key==='ArrowLeft'){const o=b===bBtn?pBtn:bBtn;o.focus();o.click();e.preventDefault();}
+  }));
+  const hand=document.getElementById('palmHand'), cap=document.getElementById('palmCaption');
+  document.querySelectorAll('.hand-toggle button').forEach(btn=>btn.addEventListener('click',()=>{
+    const left=btn.dataset.hand==='left';
+    document.querySelectorAll('.hand-toggle button').forEach(x=>x.setAttribute('aria-pressed',String(x===btn)));
+    hand.classList.toggle('left',left);
+    cap.textContent=(left?'Left':'Right')+' hand, palm facing you';
+  }));
 })();
 
 // ---------- cookie consent ----------
